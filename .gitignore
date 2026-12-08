@@ -20,6 +20,9 @@
 /storybook-static
 .artifacts/
 .playwright-cli/
+.playwright-mcp/
+.codex-attachments/
+.vitest/
 design-qa.md
 *.tsbuildinfo
 

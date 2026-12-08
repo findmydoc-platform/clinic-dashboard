@@ -122,6 +122,7 @@ export function classifyChanges(changes, { complete = true, runtimeMarkdown = ne
     seen.add(change.filename)
     scope.changes.push(change)
     for (const file of new Set([change.filename, change.previous_filename].filter(Boolean))) {
+      if (file === ".gitignore") continue
       if (
         (/\.md$/i.test(file) || /^docs\/.+\.(?:png|jpe?g|gif|svg|webp|pdf|json)$/i.test(file)) &&
         !file.startsWith("public/") &&
