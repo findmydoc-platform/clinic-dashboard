@@ -119,16 +119,14 @@ jobs:
           fi
 
           if ! deployment_json="$(pnpm dlx "vercel@${VERCEL_CLI_VERSION}" inspect "$deployment_url" --format=json --scope="$VERCEL_SCOPE" --token="$VERCEL_TOKEN")"; then
-            pnpm dlx "vercel@${VERCEL_CLI_VERSION}" remove "$deployment_url" --yes --token="$VERCEL_TOKEN" || true
-            echo "::error::Unable to verify the Vercel deployment target; deployment removed."
+            echo "::error::Unable to verify the Vercel deployment in the expected team."
             exit 1
           fi
 
           deployment_target="$(jq -r '.target' <<< "$deployment_json")"
           deployment_id="$(jq -r '.id' <<< "$deployment_json")"
           if [[ "$deployment_target" != "preview" || -z "$deployment_id" || "$deployment_id" == "null" ]]; then
-            pnpm dlx "vercel@${VERCEL_CLI_VERSION}" remove "$deployment_url" --yes --token="$VERCEL_TOKEN" || true
-            echo "::error::Expected a verified Vercel Preview deployment; deployment removed."
+            echo "::error::Expected a verified Vercel Preview deployment."
             exit 1
           fi
 
