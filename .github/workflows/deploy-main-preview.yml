@@ -119,10 +119,11 @@ jobs:
             exit 1
           fi
 
+          deployment_project="$(jq -r '.name' <<< "$deployment_json")"
           deployment_target="$(jq -r '.target' <<< "$deployment_json")"
           deployment_id="$(jq -r '.id' <<< "$deployment_json")"
-          if [[ "$deployment_target" != "preview" || -z "$deployment_id" || "$deployment_id" == "null" ]]; then
-            echo "::error::Expected a verified Vercel Preview deployment."
+          if [[ "$deployment_project" != "clinic-dashboard" || "$deployment_target" != "preview" || -z "$deployment_id" || "$deployment_id" == "null" ]]; then
+            echo "::error::Expected a verified Vercel Preview deployment for clinic-dashboard."
             exit 1
           fi
 
