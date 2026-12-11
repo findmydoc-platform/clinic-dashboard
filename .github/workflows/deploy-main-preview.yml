@@ -111,21 +111,39 @@ jobs:
       - name: Deploy verified main preview
         id: deploy
         run: |
+          set -euo pipefail
           deployment_url="$(bash ./.github/scripts/deploy/vercel-deploy.sh preview)"
+          if [[ ! "$deployment_url" =~ ^https://[a-z0-9][a-z0-9-]*\.vercel\.app$ ]]; then
+            echo '::error::Expected an immutable Vercel deployment URL for the Preview receipt.'
+            exit 1
+          fi
 
-          if ! deployment_json="$(pnpm dlx "vercel@${VERCEL_CLI_VERSION}" inspect "$deployment_url" --format=json --token="$VERCEL_TOKEN")"; then
-            pnpm dlx "vercel@${VERCEL_CLI_VERSION}" remove "$deployment_url" --yes --token="$VERCEL_TOKEN" || true
-            echo "::error::Unable to verify the Vercel deployment target; deployment removed."
+          if ! deployment_json="$(pnpm dlx "vercel@${VERCEL_CLI_VERSION}" inspect "$deployment_url" --format=json --scope="$VERCEL_SCOPE" --token="$VERCEL_TOKEN")"; then
+            echo "::error::Unable to verify the Vercel deployment in the expected team."
             exit 1
           fi
 
           deployment_target="$(jq -r '.target' <<< "$deployment_json")"
           deployment_id="$(jq -r '.id' <<< "$deployment_json")"
           if [[ "$deployment_target" != "preview" || -z "$deployment_id" || "$deployment_id" == "null" ]]; then
-            pnpm dlx "vercel@${VERCEL_CLI_VERSION}" remove "$deployment_url" --yes --token="$VERCEL_TOKEN" || true
-            echo "::error::Expected a verified Vercel Preview deployment; deployment removed."
+            echo "::error::Expected a verified Vercel Preview deployment."
             exit 1
           fi
+
+          if ! receipt="$(jq --exit-status \
+            --arg repository "$GITHUB_REPOSITORY" --arg commit "$DEPLOYMENT_COMMIT_SHA" \
+            --arg url "$deployment_url" --arg scope "$VERCEL_SCOPE" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" '
+              select(.name == "clinic-dashboard" and .target == "preview" and .readyState == "READY"
+                and ("https://" + .url) == $url and (.id | test("^dpl_[A-Za-z0-9]+$")))
+              | {schemaVersion: 1, repository: $repository, commitSha: $commit, projectName: .name,
+                 teamSlug: $scope, deploymentId: .id, deploymentUrl: $url, environment: "preview",
+                 runId: $run, runAttempt: $attempt}
+            ' <<< "$deployment_json")"; then
+            echo '::error::Deployment does not match the ready Dashboard Preview expected by this workflow.'
+            exit 1
+          fi
+          printf '%s\n' "$receipt" > "$RUNNER_TEMP/main-preview-deployment.json"
 
           echo "id=$deployment_id" >> "$GITHUB_OUTPUT"
           echo "url=$deployment_url" >> "$GITHUB_OUTPUT"
@@ -156,3 +174,11 @@ jobs:
             echo "Stable: https://${STABLE_PREVIEW_DOMAIN}"
             echo "Deployment: ${DEPLOYMENT_URL}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload main Preview deployment provenance
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: main-preview-deployment-v1-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/main-preview-deployment.json
+          if-no-files-found: error
+          retention-days: 14
