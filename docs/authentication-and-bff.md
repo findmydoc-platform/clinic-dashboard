@@ -634,7 +634,7 @@ overrides are rejected.
 The server-only adapter uses `smtp.gmail.com:587` with required verified STARTTLS,
 `info@findmydoc.eu` as sender and only `support@findmydoc.eu` as recipient.
 `SUPPORT_SMTP_APP_PASSWORD` is the sole additional server environment secret.
-It belongs in the approved Keeper-backed environment profile and deployment secret
+It belongs in the approved environment profile and deployment secret
 configuration, never browser bundles or source. Missing configuration fails closed.
 Other product and authentication email paths are unchanged.
 
