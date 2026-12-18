@@ -19,6 +19,7 @@ const defaultChecks = {
   codeql_actions: false,
   full_secret_scan: false,
 }
+const checks = Object.keys(defaultChecks)
 const projects = ["unit", "integration", "storybook", "e2e"]
 const statuses = new Set(["added", "modified", "removed", "renamed", "copied"])
 const shaPattern = /^[a-f0-9]{40}$/
@@ -44,7 +45,7 @@ function requireValidation(scope, reason) {
 export function fullScope(reason) {
   return {
     ...emptyScope(),
-    ...Object.fromEntries(Object.keys(defaultChecks).map((name) => [name, true])),
+    ...Object.fromEntries(checks.map((name) => [name, true])),
     full: true,
     reasons: [reason],
   }

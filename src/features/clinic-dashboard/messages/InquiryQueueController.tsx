@@ -5,7 +5,7 @@ import type { EditorDepartureIntent, EditorDepartureRequest } from "@/lib/editor
 import { AlertDialog } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { reauthenticateClinicDashboardSession } from "@/features/clinic-dashboard/auth/public"
-import { createInquiryStatusApiCommands } from "./browser/inquiry-status-api"
+import { createInquiryWorkspaceApiCommands } from "./browser/inquiry-status-api"
 import { InquiryQueueScreen } from "./components/organisms/InquiryQueueScreen"
 import { useInquiryQueueController } from "./hooks/useInquiryQueueController"
 import type { InquiryWorkspaceCommands } from "./model/inquiry-status-commands"
@@ -52,7 +52,7 @@ export function InquiryQueue({
   onUnreadCountChange,
   snapshot,
 }: InquiryQueueProps) {
-  const liveCommands = useMemo(() => createInquiryStatusApiCommands(clinicId), [clinicId])
+  const liveCommands = useMemo(() => createInquiryWorkspaceApiCommands(clinicId), [clinicId])
   const controller = useInquiryQueueController({
     clinicId,
     commands: commands ?? liveCommands,

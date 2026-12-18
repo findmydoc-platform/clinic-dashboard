@@ -434,5 +434,3 @@ export function createInquiryWorkspaceApiCommands(clinicId: string): InquiryWork
       jsonMutation(`${inquiryBasePath(clinicId)}/messages`, "POST", input, mutationSchema),
   }
 }
-
-export const createInquiryStatusApiCommands = createInquiryWorkspaceApiCommands
