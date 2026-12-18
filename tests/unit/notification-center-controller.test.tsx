@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { act, cleanup, renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useNotificationCenterController } from "@/features/clinic-dashboard/notifications/hooks/useNotificationCenterController"
@@ -237,7 +235,6 @@ describe("personal notification navigation ownership", () => {
       await act(async () => {})
       await act(async () => result.current.actions.loadMore())
       expect(result.current.model.state).toMatchObject({ response: { items: [first, older] } })
-      // Store the personal extent while clearing the old clinic's data and actions.
       rerender({ ...context, clinicId: "clinic-2" })
       await act(async () => {})
       if (change === "access-loss") {

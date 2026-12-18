@@ -1,4 +1,3 @@
-// Synthetic scenario identity travels only through the existing controlled-session seam.
 const scenarioTokenPattern =
   /^(controlled-(?:access-token|many|empty|denied|outage)):profile:([A-Za-z0-9_-]{1,100})$/u
 const baseTokenPattern = /^controlled-(?:access-token|many|empty|denied|outage)$/u

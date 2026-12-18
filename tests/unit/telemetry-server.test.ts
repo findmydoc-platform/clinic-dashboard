@@ -39,7 +39,7 @@ describe("captureServerException", () => {
       DEPLOYMENT_ENVIRONMENT: "production",
       NODE_ENV: "production",
       POSTHOG_HOST: "https://posthog.invalid",
-      POSTHOG_PROJECT_API_KEY: "test-key", // pragma: allowlist secret
+      POSTHOG_PROJECT_API_KEY: "test-key",
       RELEASE_VERSION: "v1.2.3",
     }
 
@@ -54,20 +54,20 @@ describe("captureServerException", () => {
         },
         {
           application: "caller-value",
-          authorization: "sensitive", // pragma: allowlist secret
-          cookie: "sensitive", // pragma: allowlist secret
-          credential: "sensitive", // pragma: allowlist secret
+          authorization: "sensitive",
+          cookie: "sensitive",
+          credential: "sensitive",
           deployment_commit_sha: "b".repeat(40),
           deployment_environment: "preview",
-          detail: "Bearer secret-token", // pragma: allowlist secret
+          detail: "Bearer secret-token",
           error: "caller-value",
           headers: "sensitive",
-          password: "sensitive", // pragma: allowlist secret
+          password: "sensitive",
           query: "sensitive",
           release_version: "v9.9.9",
-          request_url: "/private?token=sensitive", // pragma: allowlist secret
-          secret: "sensitive", // pragma: allowlist secret
-          token: "sensitive", // pragma: allowlist secret
+          request_url: "/private?token=sensitive",
+          secret: "sensitive",
+          token: "sensitive",
         },
       ),
     ).resolves.not.toThrow()
@@ -93,7 +93,7 @@ describe("captureServerException", () => {
       DEPLOYMENT_ENVIRONMENT: "production",
       NODE_ENV: "production",
       POSTHOG_HOST: "https://posthog.invalid",
-      POSTHOG_PROJECT_API_KEY: "test-key", // pragma: allowlist secret
+      POSTHOG_PROJECT_API_KEY: "test-key",
       RELEASE_VERSION: "v1.2.3",
     }
 
@@ -146,7 +146,7 @@ describe("captureServerException", () => {
       DEPLOYMENT_ENVIRONMENT: "preview",
       NODE_ENV: "production",
       POSTHOG_HOST: "https://posthog.invalid",
-      POSTHOG_PROJECT_API_KEY: "test-key", // pragma: allowlist secret
+      POSTHOG_PROJECT_API_KEY: "test-key",
     }
     fakeClient.captureException.mockRejectedValueOnce(new Error("telemetry unavailable"))
 
@@ -163,7 +163,7 @@ describe("captureServerException", () => {
       DEPLOYMENT_ENVIRONMENT: "preview",
       NODE_ENV: "production",
       POSTHOG_HOST: "https://posthog.invalid",
-      POSTHOG_PROJECT_API_KEY: "test-key", // pragma: allowlist secret
+      POSTHOG_PROJECT_API_KEY: "test-key",
     }
 
     const { captureServerException } = await import("@/telemetry/server")

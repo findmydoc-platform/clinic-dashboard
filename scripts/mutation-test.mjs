@@ -7,7 +7,6 @@ const usage =
 const root = process.cwd()
 
 function literalFilePattern(file) {
-  // Stryker normalizes backslashes, so use literal single-character classes.
   return file.replace(/[[\]()*?+!@]/gu, (character) => `[${character}]`)
 }
 

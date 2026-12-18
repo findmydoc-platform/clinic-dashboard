@@ -8,7 +8,7 @@ import type { NotificationProvider } from "@/features/clinic-dashboard/notificat
 import cases from "../fixtures/clinic-notifications-v1.json"
 
 const environment = {
-  CSRF_SIGNING_SECRET: "0123456789abcdef0123456789abcdef", // pragma: allowlist secret
+  CSRF_SIGNING_SECRET: "0123456789abcdef0123456789abcdef",
   DASHBOARD_ORIGIN: "http://localhost:3000",
   EXPECTED_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
   NODE_ENV: "test",
@@ -59,7 +59,7 @@ describe("notification provider read contract", () => {
     ).toMatchObject({ ok: true, value: { unreadCount: 3 } })
   })
   it("exposes validated complete summary and feed through both providers", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(
       async (url) =>
         new Response(

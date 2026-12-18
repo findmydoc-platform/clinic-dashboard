@@ -62,7 +62,7 @@ describe("Payload clinic bootstrap", () => {
 
   it("retains controlled clinic choices and denial independently of the profile scenario", async () => {
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", "controlled")
-    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password") // pragma: allowlist secret
+    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password")
     const fetcher = vi.fn<typeof fetch>()
     await expect(
       fetchClinicDashboardBootstrap("controlled-many:profile:scenario-one", fetcher),
@@ -96,7 +96,7 @@ describe("Payload clinic bootstrap", () => {
   })
 
   it("opts into the inquiry contract at the configured HTTPS bootstrap endpoint", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(async () => jsonResponse(bootstrap))
     await expect(fetchClinicDashboardBootstrap("access-token", fetcher)).resolves.toEqual({
       context: bootstrap,

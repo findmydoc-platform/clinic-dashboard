@@ -3,7 +3,6 @@
 import { useEffect } from "react"
 import type { EditorDepartureRequest } from "./editor-departure"
 
-/** Registers private in-memory form work before inaccessible UI is removed. */
 export function useEditorProtection({
   open,
   dirty,

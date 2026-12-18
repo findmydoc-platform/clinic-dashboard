@@ -10,7 +10,7 @@ import { GET } from "@/app/auth/callback/route"
 
 const fixtureKeys = {
   environment: "test",
-  service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }], // pragma: allowlist secret - public synthetic fixture
+  service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }],
 }
 const request = () =>
   new NextRequest(
@@ -23,7 +23,7 @@ describe("Dashboard Website protocol wire contract", () => {
     vi.setSystemTime(new Date("2026-10-04T03:00:00.000Z"))
     vi.stubEnv("NODE_ENV", "test")
     vi.stubEnv("VERCEL_ENV", undefined)
-    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef") // pragma: allowlist secret - public synthetic fixture
+    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef")
     vi.stubEnv("DASHBOARD_ORIGIN", "http://localhost:3000")
     vi.stubEnv("EXPECTED_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     vi.stubEnv("PAYLOAD_API_URL", "https://preview.findmydoc.eu")
@@ -42,7 +42,7 @@ describe("Dashboard Website protocol wire contract", () => {
   })
 
   it("matches the pinned v1 HMAC example over the exact request bytes", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const response = await GET(request())
     expect(fetch).toHaveBeenCalledWith(
       new URL("https://preview.findmydoc.eu/api/internal/auth-actions/v1/validateAction"),
@@ -59,7 +59,7 @@ describe("Dashboard Website protocol wire contract", () => {
       "x-auth-action-timestamp": "2026-10-04T03:00:00.000Z",
       "x-auth-action-request-id": "11111111-1111-4111-8111-111111111111",
       "x-auth-action-key-version": "v1",
-      "x-auth-action-signature": "c12cc6f0129116c80030a24ea2dcb0b69d3022d70057a08f270d7e1405f5ed6f", // pragma: allowlist secret - public synthetic fixture
+      "x-auth-action-signature": "c12cc6f0129116c80030a24ea2dcb0b69d3022d70057a08f270d7e1405f5ed6f",
       "x-vercel-protection-bypass": "synthetic-target-bypass",
     })
     expect(response.headers.get("referrer-policy")).toBe("no-referrer")

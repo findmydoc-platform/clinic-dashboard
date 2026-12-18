@@ -72,9 +72,7 @@ test("clears the old center during switching and drops a delayed personal-feed c
     await held
     try {
       await route.fulfill({ response, json: body })
-    } catch {
-      /* Navigation may abort the obsolete request. */
-    }
+    } catch {}
     finished()
   })
   await page.getByRole("button", { name: /Notifications, 32 unread/ }).click()

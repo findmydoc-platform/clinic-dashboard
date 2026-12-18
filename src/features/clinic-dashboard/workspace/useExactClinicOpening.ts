@@ -33,8 +33,6 @@ type Pending = {
   finish: (outcome: NotificationOpeningOutcome) => void
 }
 
-// Routing intent never supplies access or a receipt. The ordinary domain detail
-// reports its committed display before this continuation can resolve successfully.
 export function useExactClinicOpening({
   principalId,
   clinicId,

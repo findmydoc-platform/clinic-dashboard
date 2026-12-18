@@ -56,7 +56,6 @@ export const NavigationWaitsForSubmission: Story = {
     expect(busyContinuation).not.toHaveBeenCalled()
     await act(() => resolveSubmission("applied"))
     await waitFor(() => expect(args.onClose).toHaveBeenCalledTimes(1))
-    // A replacement request during the write cancels the original continuation.
     expect(continuation).not.toHaveBeenCalled()
   },
 }

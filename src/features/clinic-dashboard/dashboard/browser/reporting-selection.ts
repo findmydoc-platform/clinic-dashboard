@@ -69,7 +69,5 @@ export function rememberReportingSelection(
   try {
     window.sessionStorage.setItem(storageKey, JSON.stringify({ scope, ...selection }))
     window.dispatchEvent(new Event(selectionChanged))
-  } catch {
-    // Reporting remains usable when this tab cannot persist its display preferences.
-  }
+  } catch {}
 }

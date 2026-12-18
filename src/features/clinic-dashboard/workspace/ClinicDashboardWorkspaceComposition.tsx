@@ -135,7 +135,6 @@ type ClinicDashboardWorkspaceCompositionProps = Readonly<{
   isSourceRefreshPending: boolean
   onSourceRefresh: () => void
   prototypeMode: ClinicDashboardPrototypeMode
-  // Explicit Storybook/QA input. Normal workspace entry never supplies demo reporting.
   reportingDemo?: DashboardSnapshot
   reportingPreferenceScope?: string
   reviewCommands: ReviewSourceCommands
@@ -433,7 +432,6 @@ export function ClinicDashboardWorkspaceComposition({
     }
     const result = await submitClinicDashboardAuthAction("/api/auth/logout", {})
     if (result.ok && result.body.redirectTo === "/login") {
-      // Reload the document after logout to clear authenticated client state.
       window.location.assign(new URL("/login", window.location.origin).href)
       return { ok: true }
     }

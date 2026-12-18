@@ -318,7 +318,7 @@ describe("review provider contract", () => {
   })
 
   it("removes every historical original text when the current review is removed", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
       const headers = new Headers(init?.headers)
       expect(headers.get("X-Findmydoc-Clinic-Scope-Contract")).toBe("clinic-scope-v1")

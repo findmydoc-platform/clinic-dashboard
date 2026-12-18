@@ -207,9 +207,7 @@ test("replaces old reporting state and rejects a delayed old-clinic response", a
           },
         }),
       })
-    } catch {
-      /* The old context may already have cancelled this request. */
-    }
+    } catch {}
     oldResponded = true
   })
   await page.getByRole("button", { name: "7 days", exact: true }).click()

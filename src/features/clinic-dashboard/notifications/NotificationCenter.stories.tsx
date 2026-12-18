@@ -901,7 +901,6 @@ export const MarkDisplayedUnreadEntries: Story = {
           elapsedMs: Math.round(performance.now() - started),
         }),
       )
-    // Retain phase completion in CI logs when an outer play timeout has no interaction trace.
     await step("loaded unread feed", async () => {
       phase("loaded unread feed:start")
       await expect(

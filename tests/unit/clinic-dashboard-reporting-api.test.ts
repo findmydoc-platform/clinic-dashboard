@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { describe, expect, it, vi } from "vitest"
 import { loadClinicDashboardReportingFromBrowser } from "@/features/clinic-dashboard/dashboard/browser/reporting-api"
 import { clinicDashboardReportingFixture } from "@/features/clinic-dashboard/dashboard/testing/clinic-dashboard-reporting.fixtures"

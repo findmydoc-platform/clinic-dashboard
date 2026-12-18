@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createClinicProfileSourceApiCommands } from "@/features/clinic-dashboard/clinic-profile/browser/clinic-profile-api"
 import { createPayloadClinicProfileProvider } from "@/features/clinic-dashboard/clinic-profile/server/payload-clinic-profile"
@@ -54,7 +52,7 @@ function privateResponse(body: string, status = 200) {
 describe("Clinic profile response adapters", () => {
   beforeEach(() => {
     document.cookie = `${CLINIC_DASHBOARD_CSRF_COOKIE}=synthetic-csrf; path=/`
-    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef") // pragma: allowlist secret
+    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef")
     vi.stubEnv("DASHBOARD_ORIGIN", "http://localhost:3000")
     vi.stubEnv("EXPECTED_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     vi.stubEnv("NODE_ENV", "test")

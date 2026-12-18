@@ -34,7 +34,7 @@ function privateJsonResponse(body: unknown, status = 200) {
 
 describe("Clinic profile Payload provider", () => {
   beforeEach(() => {
-    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef") // pragma: allowlist secret
+    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef")
     vi.stubEnv("DASHBOARD_ORIGIN", "http://localhost:3000")
     vi.stubEnv("EXPECTED_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     vi.stubEnv("NODE_ENV", "test")
@@ -49,7 +49,7 @@ describe("Clinic profile Payload provider", () => {
   })
 
   it("binds every operation to one explicit clinic and sends one literal scope contract", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(async () => privateJsonResponse({}, 503))
     const provider = createPayloadClinicProfileProvider("access-token", "original-clinic", fetcher)
     await Promise.all([

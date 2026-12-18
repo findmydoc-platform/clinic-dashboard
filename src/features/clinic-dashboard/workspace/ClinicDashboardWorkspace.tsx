@@ -133,18 +133,12 @@ function ClinicDashboardWorkspaceContent({
   }, [authorizedClinics, authenticatedContext.principal.id, authenticatedContext.clinic.id])
   const [isSourceRefreshPending, startSourceRefresh] = useTransition()
   const doctorProfileCommands = useMemo(() => {
-    // The command factory stores the callback; asynchronous commands invoke it later.
-    // eslint-disable-next-line react-hooks/refs
     return createDoctorProfileApiCommands(authenticatedContext.clinic.id, handleDomainAccessFailure)
   }, [authenticatedContext.clinic.id, handleDomainAccessFailure])
   const clinicProfileSourceCommands = useMemo(() => {
-    // The factory stores the scope-bound callback; asynchronous source failures invoke it.
-    // eslint-disable-next-line react-hooks/refs
     return createClinicProfileSourceApiCommands(authenticatedContext.clinic.id, handleDomainAccessFailure)
   }, [authenticatedContext.clinic.id, handleDomainAccessFailure])
   const clinicGalleryCommands = useMemo(() => {
-    // Gallery commands keep the current clinic and recovery callback in their private owner.
-    // eslint-disable-next-line react-hooks/refs
     return createClinicGalleryApiCommands(authenticatedContext.clinic.id, handleDomainAccessFailure)
   }, [authenticatedContext.clinic.id, handleDomainAccessFailure])
   const cancelNotificationOpening = notifications.actions.cancelOpening
@@ -190,19 +184,13 @@ function ClinicDashboardWorkspaceContent({
     [cancelNotificationOpening, openExactDestination],
   )
   const reviewSourceCommands = useMemo(() => {
-    // The factory stores this callback; only asynchronous command failures invoke it.
-    // eslint-disable-next-line react-hooks/refs
     return createReviewSourceApiCommands(authenticatedContext.clinic.id, handleDomainAccessFailure)
   }, [authenticatedContext.clinic.id, handleDomainAccessFailure])
   const clinicTreatmentCommands = useMemo(() => {
-    // The command factory stores this callback for source responses; it does not call it during render.
-    // eslint-disable-next-line react-hooks/refs
     return createClinicTreatmentApiCommands(authenticatedContext.clinic.id, handleDomainAccessFailure)
   }, [authenticatedContext.clinic.id, handleDomainAccessFailure])
 
   const supportCommand = useMemo(() => {
-    // The command stores the scope callback for later asynchronous failures.
-    // eslint-disable-next-line react-hooks/refs
     return createSupportApiCommand(authenticatedContext.clinic.id, handleDomainAccessFailure)
   }, [authenticatedContext.clinic.id, handleDomainAccessFailure])
 

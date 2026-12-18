@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-// @ts-expect-error The CI classifier is an executable JavaScript tool without declaration files.
 import { classifyChanges } from "../../scripts/ci/change-scope.mjs"
 
 describe("Git ignore change routing", () => {

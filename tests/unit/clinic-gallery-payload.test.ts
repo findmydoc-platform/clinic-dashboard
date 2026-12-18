@@ -41,7 +41,7 @@ describe("Clinic gallery Payload adapter", () => {
 
   it("sends current deployment identity alongside scope and bearer headers for reads, saves, uploads, discards and images", async () => {
     vi.stubEnv("VERCEL", "1")
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     invocationHeaders.mockResolvedValue(
       new Headers({
         "x-vercel-oidc-token": "synthetic-current-invocation",
@@ -87,7 +87,7 @@ describe("Clinic gallery Payload adapter", () => {
       vi.stubEnv("PAYLOAD_API_URL", origin)
       vi.stubEnv("VERCEL", "1")
       vi.stubEnv("VERCEL_OIDC_TOKEN", "synthetic-stale-build-token")
-      vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+      vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
       invocationHeaders.mockResolvedValue(
         new Headers({ "x-vercel-trusted-oidc-idp-token": "synthetic-foreign-caller" }),
       )
@@ -175,7 +175,7 @@ describe("Clinic gallery Payload adapter", () => {
   })
 
   it("proxies only clinic-media files from the configured Payload origin", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(
       async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }),
     )

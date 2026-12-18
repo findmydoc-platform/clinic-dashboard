@@ -284,9 +284,7 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
     }
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
-    } catch {
-      // Window-level pointer tracking remains available when capture is unsupported.
-    }
+    } catch {}
     const continueReorder = (pointerEvent: PointerEvent) => continuePointerReorder(pointerEvent)
     const completeReorder = (pointerEvent: PointerEvent) => finishPointerReorder(pointerEvent, false)
     const cancelReorder = (pointerEvent: PointerEvent) => finishPointerReorder(pointerEvent, true)

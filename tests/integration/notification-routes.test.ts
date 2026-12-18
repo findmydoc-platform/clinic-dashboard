@@ -44,7 +44,7 @@ function upstream(body: unknown, status = 200) {
 describe("notification BFF contract", () => {
   beforeEach(() => {
     Object.entries({
-      CSRF_SIGNING_SECRET: "0123456789abcdef0123456789abcdef", // pragma: allowlist secret
+      CSRF_SIGNING_SECRET: "0123456789abcdef0123456789abcdef",
       DASHBOARD_ORIGIN: "http://localhost:3000",
       EXPECTED_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
       NODE_ENV: "test",

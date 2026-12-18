@@ -82,6 +82,11 @@ const modelPatterns = [
   clinicDashboardRootPublicPattern,
 ]
 
+const noCodeComments = {
+  selector: 'Program[comments.length>0]:not([comments.length=1][comments.0.type="Shebang"])',
+  message: "Keep source code free of comments.",
+}
+
 const modelGlobalThisRestrictions = [
   {
     message: "Pure feature models must not access browser globals through globalThis.",
@@ -99,11 +104,29 @@ export default defineConfig([
   ...nextVitals,
   globalIgnores([
     ".next/**",
+    "next-env.d.ts",
     ".stryker-tmp/**",
     "coverage/**",
     "playwright-report/**",
+    "test-results/**",
+    "output/playwright/**",
+    "out/**",
+    ".next-cross-app-*/**",
+    ".artifacts/**",
+    ".codex-attachments/**",
+    ".playwright-cli/**",
+    ".playwright-mcp/**",
+    ".vercel/**",
+    ".vitest/**",
     "storybook-static/**",
   ]),
+  {
+    files: ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      "no-restricted-syntax": ["error", noCodeComments],
+    },
+  },
   {
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {
@@ -150,7 +173,7 @@ export default defineConfig([
         { message: "Pure feature models must not access browser storage.", name: "sessionStorage" },
         { message: "Pure feature models must not access browser globals.", name: "window" },
       ],
-      "no-restricted-syntax": ["error", ...modelGlobalThisRestrictions],
+      "no-restricted-syntax": ["error", noCodeComments, ...modelGlobalThisRestrictions],
     },
   },
   {

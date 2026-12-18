@@ -49,7 +49,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 describe("Doctor profile Payload adapter", () => {
   beforeEach(() => {
-    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef") // pragma: allowlist secret
+    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef")
     vi.stubEnv("DASHBOARD_ORIGIN", "http://localhost:3000")
     vi.stubEnv("EXPECTED_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     vi.stubEnv("NODE_ENV", "test")
@@ -64,7 +64,7 @@ describe("Doctor profile Payload adapter", () => {
   })
 
   it("reads image bytes only from the explicit target doctor route", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(
       async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } }),
     )

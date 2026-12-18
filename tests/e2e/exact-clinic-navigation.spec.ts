@@ -425,9 +425,7 @@ test("drops an old exact detail after a newer manual clinic navigation and never
     await held
     try {
       await route.fulfill({ response })
-    } catch {
-      /* A newer clinic navigation aborts the old detail. */
-    }
+    } catch {}
     completed = true
   })
   await page.getByRole("button", { name: /Notifications, .*unread/ }).click()

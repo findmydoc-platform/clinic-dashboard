@@ -12,11 +12,8 @@ export function withWebsiteDeploymentAccess(fetcher: typeof fetch): typeof fetch
     let oidcToken: string | undefined
     if (process.env.VERCEL === "1") {
       try {
-        // Vercel injects this Function's identity. Never reuse an incoming caller's trusted-source token.
         oidcToken = (await headers()).get("x-vercel-oidc-token")?.trim() || undefined
-      } catch {
-        // A non-request invocation can still use the separately managed target-project fallback.
-      }
+      } catch {}
     }
     const bypass = process.env.WEBSITE_PREVIEW_PROTECTION_BYPASS?.trim()
     if (!oidcToken && !bypass) return fetcher(input, init)

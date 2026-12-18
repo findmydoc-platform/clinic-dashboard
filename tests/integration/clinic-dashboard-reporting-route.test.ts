@@ -73,7 +73,7 @@ function expectPrivate(response: Response) {
 
 describe("clinic dashboard reporting BFF", () => {
   beforeEach(() => {
-    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef") // pragma: allowlist secret
+    vi.stubEnv("CSRF_SIGNING_SECRET", "0123456789abcdef0123456789abcdef")
     vi.stubEnv("DASHBOARD_ORIGIN", "http://localhost:3000")
     vi.stubEnv("EXPECTED_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     vi.stubEnv("NODE_ENV", "test")
@@ -98,7 +98,7 @@ describe("clinic dashboard reporting BFF", () => {
   })
 
   it("forwards only the selected period through the session-bound private boundary", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(async () => privateReportingResponse(reportingFixture))
     vi.stubGlobal("fetch", fetcher)
 

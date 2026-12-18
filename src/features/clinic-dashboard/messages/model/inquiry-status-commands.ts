@@ -66,5 +66,4 @@ export type InquiryWorkspaceCommands = Readonly<{
   ) => Promise<InquiryResult<Readonly<{ inquiry: PatientInquiryDetail; replayed?: boolean }>>>
 }>
 
-/** @deprecated Use InquiryWorkspaceCommands. */
 export type InquiryStatusCommands = InquiryWorkspaceCommands

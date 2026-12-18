@@ -4,7 +4,7 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-pnpmfileChecksum: sha256-zabE78H/+D6XsGB9LRoAypAAqI0uZTFIC4jAg6UPtwM=
+pnpmfileChecksum: sha256-43nYJIGD10g8fyV+58tFHbJSGHG4J3nkS7DX75WeiBc=
 
 importers:
 

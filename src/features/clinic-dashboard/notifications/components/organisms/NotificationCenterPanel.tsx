@@ -497,7 +497,6 @@ export function NotificationCenterPanel({
                                   restoreMarkFocus.current = false
                                   const dialog = dialogRef.current
                                   if (!dialog?.open) return
-                                  // Marking can disable or remove the original menu trigger before its receipt settles.
                                   const tab = dialog.querySelector<HTMLButtonElement>(
                                     '[role="tab"][aria-selected="true"]',
                                   )

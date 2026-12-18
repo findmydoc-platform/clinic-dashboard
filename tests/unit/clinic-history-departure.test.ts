@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { installClinicHistoryDeparture } from "@/features/clinic-dashboard/workspace/browser/clinic-history-departure"
 

@@ -653,7 +653,6 @@ export function createPayloadReviewProvider(
     const replacementHeaders = {
       ...requestHeaders(accessToken),
       ...clinicDashboardContractHeaders(),
-      // The server-to-server command keeps the source origin contract independently of browser CSRF.
       ...(init?.method === "POST" || init?.method === "PATCH"
         ? { Origin: new URL(validateEnvironment().DASHBOARD_ORIGIN).origin }
         : {}),
