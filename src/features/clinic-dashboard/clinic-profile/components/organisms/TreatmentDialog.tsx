@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useRef, useState, type ReactNode } from "react"
 import type { EditorDepartureRequest } from "@/lib/editor-departure"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
@@ -99,19 +99,21 @@ export function TreatmentDialog({
     },
     [active, dirty, isBusy, onOpenChange, price, treatmentId],
   )
-  useEffect(() => {
-    if (!open) return
-    onNavigationRequestChange?.(requestNavigation)
-    return () => onNavigationRequestChange?.(null)
-  }, [open, onNavigationRequestChange, requestNavigation])
-  useEffect(() => {
-    if (!open || !dirty) return
-    const protect = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-    }
-    window.addEventListener("beforeunload", protect)
-    return () => window.removeEventListener("beforeunload", protect)
-  }, [open, dirty])
+  const protectTreatmentEditor = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (!dialog || !open) return
+      onNavigationRequestChange?.(requestNavigation)
+      const protect = (event: BeforeUnloadEvent) => {
+        event.preventDefault()
+      }
+      if (dirty) window.addEventListener("beforeunload", protect)
+      return () => {
+        if (dirty) window.removeEventListener("beforeunload", protect)
+        onNavigationRequestChange?.(null)
+      }
+    },
+    [open, dirty, onNavigationRequestChange, requestNavigation],
+  )
   const cancelDeparture = () => {
     const pending = pendingNavigation.current
     pendingNavigation.current = null
@@ -134,6 +136,7 @@ export function TreatmentDialog({
   return (
     <>
       <Modal
+        dialogRef={protectTreatmentEditor}
         headerMeta={contextNavigation}
         description={
           isReadOnly

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useReducer, useState } from "react"
+import { useCallback, useReducer, useState } from "react"
 import type { ClinicProfileFocusTarget } from "@/features/clinic-dashboard/clinic-profile/public"
 import type { DashboardProfileTask } from "@/features/clinic-dashboard/dashboard/public"
 import type { ClinicDashboardPrototypeMode } from "@/features/clinic-dashboard/prototype/public"
@@ -9,6 +9,7 @@ import { clinicDashboardLocationSelectionReducer, type ClinicDashboardLocationId
 import type { ClinicDashboardSection } from "./model/workspace"
 
 type UseClinicDashboardControllerOptions = Readonly<{
+  externalNavigation?: Readonly<{ requestId: string; section: ClinicDashboardSection }>
   initialNotificationsOpen: boolean
   initialLocationId: ClinicDashboardLocationId
   initialProfileTask?: DashboardProfileTask
@@ -17,13 +18,19 @@ type UseClinicDashboardControllerOptions = Readonly<{
 }>
 
 export function useClinicDashboardController({
+  externalNavigation,
   initialNotificationsOpen,
   initialLocationId,
   initialProfileTask,
   initialSection,
   prototypeMode,
 }: UseClinicDashboardControllerOptions) {
-  const [activeSection, setActiveSection] = useState(initialSection)
+  const [activeSection, setActiveSection] = useState(externalNavigation?.section ?? initialSection)
+  const [shownRequest, setShownRequest] = useState(externalNavigation?.requestId)
+  if (externalNavigation && externalNavigation.requestId !== shownRequest) {
+    setShownRequest(externalNavigation.requestId)
+    setActiveSection(externalNavigation.section)
+  }
   const [selectedLocationId, dispatchLocationSelection] = useReducer(
     clinicDashboardLocationSelectionReducer,
     initialLocationId,
@@ -45,10 +52,6 @@ export function useClinicDashboardController({
   const [supportOpen, setSupportOpen] = useState(false)
 
   const activePrototypeMode = prototypeModeOverride ?? prototypeMode
-
-  useEffect(() => {
-    window.scrollTo({ left: 0, top: 0 })
-  }, [activeSection])
 
   const profileTaskDialogMatchesSource = profileTaskDialog.sourceTask === initialProfileTask
   const selectedProfileTask = profileTaskDialogMatchesSource

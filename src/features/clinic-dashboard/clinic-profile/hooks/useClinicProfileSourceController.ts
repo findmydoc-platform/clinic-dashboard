@@ -1,7 +1,7 @@
 "use client"
 
 import type { EditorDepartureIntent } from "@/lib/editor-departure"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import {
   areClinicProfileDraftInputsEqual,
@@ -69,12 +69,6 @@ export function useClinicProfileSourceController({
   onSnapshotChanged,
 }: UseClinicProfileSourceControllerOptions) {
   const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
   const initialConflictDraft = getPersistedConflictDraft(initialSnapshot)
   const initialSnapshotIdentity = clinicProfileSnapshotIdentity(initialSnapshot)
   const [snapshot, setSnapshot] = useState(initialSnapshot)
@@ -108,7 +102,6 @@ export function useClinicProfileSourceController({
     },
     [cancelPendingNavigation],
   )
-  useEffect(() => cancelPendingNavigation, [cancelPendingNavigation])
   const [operation, setOperation] = useState<"discarding" | "idle" | "loading" | "publishing" | "saving">(
     "idle",
   )
@@ -171,12 +164,23 @@ export function useClinicProfileSourceController({
     }
   }
 
-  useEffect(() => {
-    if (!isDirty && operation === "idle" && !unresolvedPublish) return
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener("beforeunload", handleBeforeUnload)
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload)
-  }, [isDirty, operation, unresolvedPublish])
+  const protectProfileChanges = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (!workspace) return
+      mounted.current = true
+      const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault()
+      const protect = isDirty || operation !== "idle" || Boolean(unresolvedPublish)
+      if (protect) window.addEventListener("beforeunload", warnBeforeUnload)
+      return () => {
+        if (protect) window.removeEventListener("beforeunload", warnBeforeUnload)
+        mounted.current = false
+        void Promise.resolve().then(() => {
+          if (!mounted.current) cancelPendingNavigation()
+        })
+      }
+    },
+    [isDirty, operation, unresolvedPublish, cancelPendingNavigation],
+  )
 
   const enterConflict = useCallback(
     (message?: string) => {
@@ -745,6 +749,7 @@ export function useClinicProfileSourceController({
   }, [acceptSnapshot, commands, operation, setConfirmation])
 
   return {
+    protectProfileChanges,
     actions: {
       changeDescription,
       changeLanguages,

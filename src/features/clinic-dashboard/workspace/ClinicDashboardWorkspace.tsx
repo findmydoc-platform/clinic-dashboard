@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,7 +13,7 @@ import { useRouter } from "next/navigation"
 import type { AuthenticatedClinicContext, AuthorizedClinic } from "@/features/clinic-dashboard/auth/public"
 import {
   parseClinicDashboardExactTarget,
-  useSessionRecoveryCompletion,
+  clearCompletedSessionRecovery,
 } from "@/features/clinic-dashboard/auth/public"
 import {
   createClinicProfileSourceApiCommands,
@@ -81,7 +80,6 @@ function ClinicDashboardWorkspaceContent({
   workspaceInput,
   lifetime,
 }: ClinicDashboardWorkspaceProps & Readonly<{ lifetime: ClinicWorkspaceLifetime }>) {
-  useSessionRecoveryCompletion()
   const router = useRouter()
   const {
     recovery,
@@ -96,11 +94,25 @@ function ClinicDashboardWorkspaceContent({
     onNavigationAway,
     register,
   } = lifetime
-  useEffect(() => {
-    const lease = new AbortController()
-    register({ authenticatedContext, authorizedClinics, initialNotifications, initialSection }, lease.signal)
-    return () => lease.abort()
-  }, [authenticatedContext, authorizedClinics, initialNotifications, initialSection, register])
+  const registerWorkspace = useCallback(
+    (workspace: HTMLElement | null) => {
+      if (!workspace) return
+      const lease = new AbortController()
+      queueMicrotask(() => {
+        if (lease.signal.aborted) return
+        clearCompletedSessionRecovery()
+        register(
+          { authenticatedContext, authorizedClinics, initialNotifications, initialSection },
+          lease.signal,
+        )
+        if (authorizedClinics) {
+          rememberAuthorizedClinic(authenticatedContext.principal.id, authenticatedContext.clinic.id)
+        }
+      })
+      return () => lease.abort()
+    },
+    [authenticatedContext, authorizedClinics, initialNotifications, initialSection, register],
+  )
   const scope = `${authenticatedContext.principal.id}:${authenticatedContext.clinic.id}`
   const activeScope = useRef<string | undefined>(scope)
   useLayoutEffect(() => {
@@ -127,10 +139,6 @@ function ClinicDashboardWorkspaceContent({
       }),
     [authenticatedContext.clinic.id, recoverSession, restrict, scope],
   )
-  useEffect(() => {
-    if (authorizedClinics)
-      rememberAuthorizedClinic(authenticatedContext.principal.id, authenticatedContext.clinic.id)
-  }, [authorizedClinics, authenticatedContext.principal.id, authenticatedContext.clinic.id])
   const [isSourceRefreshPending, startSourceRefresh] = useTransition()
   const doctorProfileCommands = useMemo(() => {
     return createDoctorProfileApiCommands(authenticatedContext.clinic.id, handleDomainAccessFailure)
@@ -200,6 +208,7 @@ function ClinicDashboardWorkspaceContent({
     return (
       <ClinicAccessRecoveryScreen
         model={recovery.model}
+        recoveryRef={registerWorkspace}
         onChoose={recovery.chooseClinic}
         onRefresh={() => void recovery.refreshChoices()}
         onDeclineDiscard={recovery.declineDiscard}
@@ -209,6 +218,7 @@ function ClinicDashboardWorkspaceContent({
   return (
     <div
       data-clinic-workspace
+      ref={registerWorkspace}
       aria-busy={lifetime.registeredContext !== authenticatedContext}
       inert={lifetime.registeredContext !== authenticatedContext}
       onClick={openExactLink}

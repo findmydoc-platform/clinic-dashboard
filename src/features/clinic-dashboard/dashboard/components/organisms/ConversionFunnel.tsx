@@ -10,7 +10,7 @@ import {
   MousePointerClick,
   UserRound,
 } from "lucide-react"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useCallback, useId, useRef, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import type {
@@ -55,34 +55,37 @@ function FunnelConversionInfo({
   onOpenChange,
   toLabel,
 }: FunnelConversionInfoProps) {
-  const containerRef = useRef<HTMLDivElement>(null)
   const tooltipId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    if (!isOpen) return
+  const observeOpenConnector = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (!isOpen || !container) return
+      const document = container.ownerDocument
 
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) onOpenChange(connectorId, false)
-    }
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onOpenChange(connectorId, false)
-    }
+      const closeOnOutsidePointer = (event: PointerEvent) => {
+        if (!container.contains(event.target as Node)) onOpenChange(connectorId, false)
+      }
+      const closeOnEscape = (event: KeyboardEvent) => {
+        if (event.key === "Escape") onOpenChange(connectorId, false)
+      }
 
-    document.addEventListener("pointerdown", closeOnOutsidePointer)
-    document.addEventListener("keydown", closeOnEscape)
+      document.addEventListener("pointerdown", closeOnOutsidePointer)
+      document.addEventListener("keydown", closeOnEscape)
 
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsidePointer)
-      document.removeEventListener("keydown", closeOnEscape)
-    }
-  }, [connectorId, isOpen, onOpenChange])
+      return () => {
+        document.removeEventListener("pointerdown", closeOnOutsidePointer)
+        document.removeEventListener("keydown", closeOnEscape)
+      }
+    },
+    [connectorId, isOpen, onOpenChange],
+  )
 
   return (
     <div
       className="relative flex min-h-20 w-full flex-col items-center justify-center px-1 py-1 text-center xl:absolute xl:top-1/2 xl:left-full xl:min-h-0 xl:w-20 xl:-translate-y-1/2 2xl:w-24"
       data-funnel-connector
-      ref={containerRef}
+      ref={observeOpenConnector}
     >
       <button
         aria-describedby={isOpen ? tooltipId : undefined}

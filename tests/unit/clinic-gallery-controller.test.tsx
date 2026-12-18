@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, render } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useClinicGalleryController } from "@/features/clinic-dashboard/clinic-profile/hooks/useClinicGalleryController"
@@ -7,6 +7,29 @@ import type {
   ClinicGalleryMedia,
   ClinicGallerySnapshot,
 } from "@/features/clinic-dashboard/clinic-profile/model/clinic-gallery"
+
+function renderEditor<Props extends object = Record<never, never>>(
+  useController: (props: Props) => ReturnType<typeof useClinicGalleryController>,
+  options?: { initialProps?: Props; wrapper?: (props: { children: ReactNode }) => ReactNode },
+) {
+  const result = { current: undefined as unknown as ReturnType<typeof useClinicGalleryController> }
+  function Editor(props: Props) {
+    const controller = useController(props)
+    result.current = controller
+    return <div ref={controller.attachGalleryWorkspace} />
+  }
+  const content = (props: Props) => {
+    const Wrapper = options?.wrapper
+    const editor = <Editor {...props} />
+    return Wrapper ? <Wrapper>{editor}</Wrapper> : editor
+  }
+  const view = render(content(options?.initialProps as Props))
+  return {
+    result,
+    rerender: (props: Props) => view.rerender(content(props)),
+    unmount: view.unmount,
+  }
+}
 
 const constraints = {
   acceptedMimeTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
@@ -62,7 +85,7 @@ describe("clinic gallery controller", () => {
           resolveUpload = resolve
         }),
     )
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: snapshot([]), management: "interactive" }),
     )
     let uploading!: Promise<void>
@@ -92,7 +115,7 @@ describe("clinic gallery controller", () => {
           resolveUpload = resolve
         }),
     )
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
     )
     let uploading!: Promise<void>
@@ -122,7 +145,7 @@ describe("clinic gallery controller", () => {
         }),
     )
     const onSaved = vi.fn()
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive", onSaved }),
     )
     act(() => hook.result.current.actions.updateItem("one", { alt: "Changed description" }))
@@ -145,7 +168,7 @@ describe("clinic gallery controller", () => {
     const initial = snapshot([media("initial")])
     const refreshed = { ...snapshot([media("refreshed")]), revision: initial.revision + 1 }
     const commands = createCommands(initial)
-    const hook = renderHook(
+    const hook = renderEditor(
       ({ initialSnapshot }) =>
         useClinicGalleryController({ commands, initialSnapshot, management: "interactive" }),
       { initialProps: { initialSnapshot: initial as ClinicGallerySnapshot | undefined } },
@@ -161,7 +184,7 @@ describe("clinic gallery controller", () => {
     const initial = snapshot([media("initial")])
     const refreshed = { ...snapshot([media("refreshed")]), revision: initial.revision + 1 }
     const commands = createCommands(initial)
-    const hook = renderHook(
+    const hook = renderEditor(
       ({ initialSnapshot }) =>
         useClinicGalleryController({ commands, initialSnapshot, management: "interactive" }),
       { initialProps: { initialSnapshot: initial as ClinicGallerySnapshot | undefined } },
@@ -185,7 +208,7 @@ describe("clinic gallery controller", () => {
   it("becomes usable when an initial gallery error is replaced by a ready snapshot", () => {
     const ready = snapshot([media("ready")])
     const commands = createCommands(ready)
-    const hook = renderHook(
+    const hook = renderEditor(
       ({ initialSnapshot }) =>
         useClinicGalleryController({ commands, initialSnapshot, management: "interactive" }),
       { initialProps: { initialSnapshot: undefined as ClinicGallerySnapshot | undefined } },
@@ -204,7 +227,7 @@ describe("clinic gallery controller", () => {
   it("rejects images over the pixel limit before uploading", async () => {
     stubImageDimensions(10_000, 5_001)
     const commands = createCommands()
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: snapshot(), management: "interactive" }),
     )
 
@@ -234,7 +257,7 @@ describe("clinic gallery controller", () => {
           })
         }),
     )
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: snapshot([]), management: "interactive" }),
     )
 
@@ -269,7 +292,7 @@ describe("clinic gallery controller", () => {
     stubImageDimensions()
     const initial = snapshot([media("published")])
     const commands = createCommands(initial)
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
     )
 
@@ -290,7 +313,7 @@ describe("clinic gallery controller", () => {
     const commands = createCommands(initial)
     commands.saveGallery.mockResolvedValue(saved)
     const onSaved = vi.fn()
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({
         commands,
         initialSnapshot: initial,
@@ -316,7 +339,7 @@ describe("clinic gallery controller", () => {
 
   it("records one removal when React checks state updates in Strict Mode", () => {
     const initial = snapshot()
-    const hook = renderHook(
+    const hook = renderEditor(
       () =>
         useClinicGalleryController({
           commands: createCommands(initial),
@@ -335,7 +358,7 @@ describe("clinic gallery controller", () => {
   it("does not free an upload slot until a published removal is saved", () => {
     const full = snapshot(Array.from({ length: 12 }, (_, index) => media(String(index + 1))))
     const commands = createCommands(full)
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: full, management: "interactive" }),
     )
 
@@ -348,7 +371,7 @@ describe("clinic gallery controller", () => {
     stubImageDimensions()
     const initial = snapshot([])
     const commands = createCommands(initial)
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
     )
 
@@ -376,7 +399,7 @@ describe("clinic gallery controller", () => {
     commands.uploadMedia
       .mockRejectedValueOnce(new Error("Connection interrupted."))
       .mockResolvedValueOnce(media("draft-retry", "draft"))
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
     )
 
@@ -401,7 +424,7 @@ describe("clinic gallery controller", () => {
     const initial = snapshot()
     const commands = createCommands(initial)
     commands.saveGallery.mockRejectedValue(new Error("The gallery could not be saved."))
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
     )
 
@@ -417,7 +440,7 @@ describe("clinic gallery controller", () => {
 
   it("restores multiple removals without changing their original order", () => {
     const initial = snapshot([media("one"), media("two"), media("three")])
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({
         commands: createCommands(initial),
         initialSnapshot: initial,
@@ -435,7 +458,7 @@ describe("clinic gallery controller", () => {
 
   it("allows immediate undo after removing from a full gallery", () => {
     const initial = snapshot(Array.from({ length: 12 }, (_, index) => media(String(index + 1))))
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({
         commands: createCommands(initial),
         initialSnapshot: initial,
@@ -456,7 +479,7 @@ describe("clinic gallery controller", () => {
     const initial = snapshot([])
     const commands = createCommands(initial)
     const continueNavigation = vi.fn()
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
     )
 
@@ -480,7 +503,7 @@ describe("clinic gallery controller", () => {
   it("cancels pending external navigation when the user keeps editing", async () => {
     const initial = snapshot()
     const continueNavigation = vi.fn()
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({
         commands: createCommands(initial),
         initialSnapshot: initial,
@@ -500,7 +523,7 @@ describe("clinic gallery controller", () => {
 
   it("warns before browser reload while gallery changes are dirty", () => {
     const initial = snapshot()
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({
         commands: createCommands(initial),
         initialSnapshot: initial,
@@ -524,7 +547,7 @@ describe("clinic gallery controller", () => {
       new ClinicGalleryCommandError("conflict", "The gallery changed elsewhere."),
     )
     commands.loadGallery.mockResolvedValue(latest)
-    const hook = renderHook(() =>
+    const hook = renderEditor(() =>
       useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
     )
 
@@ -550,7 +573,7 @@ it("protects actual gallery metadata and uploaded draft ownership until explicit
   stubImageDimensions()
   const initial = snapshot(),
     commands = createCommands(initial)
-  const hook = renderHook(() =>
+  const hook = renderEditor(() =>
     useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
   )
   act(() => hook.result.current.actions.openGallery())
@@ -585,7 +608,7 @@ it("retains the actual pending File privately after access loss and cleans a lat
         finish = resolve
       }),
   )
-  const hook = renderHook(() =>
+  const hook = renderEditor(() =>
     useClinicGalleryController({ commands, initialSnapshot: initial, management: "interactive" }),
   )
   const file = imageFile("pending-private.jpg")

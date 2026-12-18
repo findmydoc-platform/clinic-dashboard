@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react"
+import { useCallback, useId, useRef, type ReactNode, type RefCallback, type RefObject } from "react"
 import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -17,6 +17,7 @@ type ModalProps = Readonly<{
   open: boolean
   role?: "dialog" | "alertdialog"
   panelClassName?: string
+  dialogRef?: RefCallback<HTMLDialogElement>
   side?: "center" | "left"
   title: string
   triggerRef?: RefObject<HTMLButtonElement | null>
@@ -33,6 +34,7 @@ export function Modal({
   onOpenChange,
   open,
   panelClassName,
+  dialogRef: forwardedDialogRef,
   role = "dialog",
   side = "center",
   title,
@@ -43,30 +45,35 @@ export function Modal({
   const descriptionId = useId()
   const openerRef = useRef<HTMLElement | null>(null)
 
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
+  const attachDialog = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (!dialog) return
+      dialogRef.current = dialog
 
-    if (open && !dialog.open) {
-      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      dialog.showModal()
-      initialFocusRef?.current?.focus({ preventScroll: true })
-    }
-    if (!open && dialog.open) {
-      dialog.close()
-      const focusTarget = triggerRef?.current ?? openerRef.current
-      focusTarget?.focus()
-    }
-  }, [initialFocusRef, open, triggerRef])
+      const restoreFocus = () => (triggerRef?.current ?? openerRef.current)?.focus()
+      if (open && !dialog.open) {
+        const activeElement = dialog.ownerDocument.activeElement
+        openerRef.current = activeElement instanceof HTMLElement ? activeElement : null
+        dialog.showModal()
+        initialFocusRef?.current?.focus({ preventScroll: true })
+      } else if (!open && dialog.open) {
+        dialog.close()
+        restoreFocus()
+      }
 
-  useEffect(
-    () => () => {
-      const dialog = dialogRef.current
-      if (dialog?.open) dialog.close()
-      const focusTarget = triggerRef?.current ?? openerRef.current
-      focusTarget?.focus()
+      const detachDialog = forwardedDialogRef?.(dialog)
+      return () => {
+        if (detachDialog) detachDialog()
+        else forwardedDialogRef?.(null)
+        dialogRef.current = null
+        queueMicrotask(() => {
+          if (dialogRef.current === dialog || !dialog.open) return
+          dialog.close()
+          restoreFocus()
+        })
+      }
     },
-    [triggerRef],
+    [forwardedDialogRef, initialFocusRef, open, triggerRef],
   )
 
   return (
@@ -92,7 +99,7 @@ export function Modal({
         event.preventDefault()
         onOpenChange(false)
       }}
-      ref={dialogRef}
+      ref={attachDialog}
       role={role}
     >
       <header className="relative shrink-0 border-b border-[var(--border)] p-5 pr-16">

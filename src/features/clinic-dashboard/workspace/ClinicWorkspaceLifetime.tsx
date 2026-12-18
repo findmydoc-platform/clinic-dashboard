@@ -3,7 +3,6 @@
 import {
   createContext,
   useCallback,
-  useEffect,
   useContext,
   useMemo,
   useRef,
@@ -45,7 +44,13 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
   const departureGuard = useEditorDepartureGuard()
   const [section, setSection] = useState<ClinicDashboardSection>("dashboard")
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const navigate = useCallback((path: string) => router.push(path), [router])
+  const navigate = useCallback(
+    (path: string) => {
+      setNotificationsOpen(false)
+      router.push(path)
+    },
+    [router],
+  )
   const principalId = registration?.authenticatedContext.principal.id ?? "unregistered"
   const clinicId = registration?.authenticatedContext.clinic.id ?? "unregistered"
   const exactOpening = useExactClinicOpening({
@@ -77,8 +82,17 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
     cancelExactOpening()
     cancelNotificationOpening()
   }, [cancelExactOpening, cancelNotificationOpening])
-  const { clearProtection } = departureGuard
-  useEffect(() => () => clearProtection(), [clearProtection])
+  const { cancelPendingDeparture, clearProtection } = departureGuard
+  const releaseWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (workspace)
+        return () => {
+          cancelPendingDeparture()
+          clearProtection()
+        }
+    },
+    [cancelPendingDeparture, clearProtection],
+  )
   const recoverSession = useCallback(() => {
     onNavigationAway()
     clearProtection()
@@ -110,25 +124,28 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
   }, [restrictCurrentScope, onNavigationAway])
   const requestDeparture = departureGuard.requestDeparture
   const [historyReady, setHistoryReady] = useState(isolated)
-  useEffect(() => {
-    if (isolated) return
-    let disposed = false
-    let cleanup: (() => void) | undefined
-    queueMicrotask(() => {
-      if (disposed) return
-      cleanup = installClinicHistoryDeparture({
-        isRestricted,
-        onNavigationAway,
-        requestDeparture: (continuation, onCancel) =>
-          requestDeparture("context-change", continuation, onCancel),
+  const registerBrowserHistory = useCallback(
+    (route: HTMLDivElement | null) => {
+      if (!route || isolated) return
+      let disposed = false
+      let cleanup: (() => void) | undefined
+      queueMicrotask(() => {
+        if (disposed) return
+        cleanup = installClinicHistoryDeparture({
+          isRestricted,
+          onNavigationAway,
+          requestDeparture: (continuation, onCancel) =>
+            requestDeparture("context-change", continuation, onCancel),
+        })
+        setHistoryReady(true)
       })
-      setHistoryReady(true)
-    })
-    return () => {
-      disposed = true
-      cleanup?.()
-    }
-  }, [isolated, isRestricted, onNavigationAway, requestDeparture])
+      return () => {
+        disposed = true
+        cleanup?.()
+      }
+    },
+    [isolated, isRestricted, onNavigationAway, requestDeparture],
+  )
   const protectionCount = departureGuard.protectedWork.length
   const register = useCallback(
     (next: Registration, signal: AbortSignal) => {
@@ -172,6 +189,8 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
     ],
   )
   return {
+    registerBrowserHistory,
+    releaseWorkspace,
     registeredContext: historyReady ? registration?.authenticatedContext : undefined,
     recovery: { ...recovery, restrict },
     recoverSession,
@@ -187,7 +206,10 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
     register,
   }
 }
-export type ClinicWorkspaceLifetime = ReturnType<typeof useLifetime>
+export type ClinicWorkspaceLifetime = Omit<
+  ReturnType<typeof useLifetime>,
+  "registerBrowserHistory" | "releaseWorkspace"
+>
 const LifetimeContext = createContext<ClinicWorkspaceLifetime | undefined>(undefined)
 
 export function ClinicWorkspaceLifetimeProvider({
@@ -195,8 +217,19 @@ export function ClinicWorkspaceLifetimeProvider({
   isolated = false,
   notificationCommands,
 }: Readonly<{ children: ReactNode; isolated?: boolean; notificationCommands?: NotificationCommands }>) {
-  const lifetime = useLifetime(isolated, notificationCommands)
-  return <LifetimeContext value={lifetime}>{children}</LifetimeContext>
+  const { registerBrowserHistory, releaseWorkspace, ...lifetime } = useLifetime(
+    isolated,
+    notificationCommands,
+  )
+  return (
+    <LifetimeContext value={lifetime}>
+      <div className="contents" ref={releaseWorkspace}>
+        <div className="contents" ref={registerBrowserHistory}>
+          {children}
+        </div>
+      </div>
+    </LifetimeContext>
+  )
 }
 export function useClinicWorkspaceLifetime() {
   return useContext(LifetimeContext)

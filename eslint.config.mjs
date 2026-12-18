@@ -1,3 +1,4 @@
+import noReactUseEffect from "./scripts/eslint/no-react-use-effect.mjs"
 import { defineConfig, globalIgnores } from "eslint/config"
 import nextVitals from "eslint-config-next/core-web-vitals"
 
@@ -123,7 +124,9 @@ export default defineConfig([
   {
     files: ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
     linterOptions: { noInlineConfig: true },
+    plugins: { findmydoc: { rules: { "no-react-use-effect": noReactUseEffect } } },
     rules: {
+      "findmydoc/no-react-use-effect": "error",
       "no-restricted-syntax": ["error", noCodeComments],
     },
   },

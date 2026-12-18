@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import {
   emptySupportRequest,
   validateSupportRequest,
@@ -18,12 +18,12 @@ export function useSupportRequestController(send: SupportCommand) {
   const generation = useRef(0)
   const subjectRef = useRef<HTMLInputElement>(null)
   const messageRef = useRef<HTMLTextAreaElement>(null)
-  useEffect(
-    () => () => {
+  const guardSubmission = useCallback((section: HTMLElement | null) => {
+    if (!section) return
+    return () => {
       generation.current += 1
-    },
-    [],
-  )
+    }
+  }, [])
   const update = useCallback(<Key extends keyof SupportRequest>(key: Key, value: SupportRequest[Key]) => {
     setRequest((current) => ({ ...current, [key]: value }))
     setErrors((current) => ({ ...current, [key]: undefined }))
@@ -66,6 +66,7 @@ export function useSupportRequestController(send: SupportCommand) {
   return {
     actions: { reset, submit, update },
     model: { errors, isSubmitting, request, result },
+    guardSubmission,
     refs: { messageRef, subjectRef },
   } as const
 }

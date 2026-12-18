@@ -39,7 +39,7 @@ export function OpeningHoursDialog({
     entries ?? createEmptyClinicProfileOpeningHours(),
   )
 
-  useEditorProtection({
+  const protectDialog = useEditorProtection({
     open,
     dirty:
       isConfigured !== Boolean(entries) ||
@@ -51,6 +51,7 @@ export function OpeningHoursDialog({
 
   return (
     <Modal
+      dialogRef={protectDialog}
       description="Set the weekly schedule in 24-hour Türkiye local time."
       footer={
         <div className="flex justify-end gap-2">

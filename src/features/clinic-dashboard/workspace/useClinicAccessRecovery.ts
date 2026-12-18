@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import {
   loadClinicDashboardChoices,
   type AuthorizedClinic,
@@ -57,13 +57,6 @@ export function useClinicAccessRecovery({
       clearProtection()
     }
   }, [scope, clearProtection])
-
-  useEffect(() => {
-    if (!protectedWork.length) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [protectedWork.length])
 
   const refreshChoices = useCallback(async () => {
     if (currentScope.current !== scope || lossScope.current !== scope) return

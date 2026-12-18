@@ -1,6 +1,6 @@
 export { ClinicDashboardAuthScreen } from "./ClinicDashboardAuthScreen"
 export { ClinicDashboardSessionRecoveryPage } from "./ClinicDashboardSessionRecoveryPage"
-export { useSessionRecoveryCompletion } from "./hooks/useSessionRecoveryCompletion"
+export { clearCompletedSessionRecovery } from "./browser/session-recovery-url"
 export { loadClinicDashboardChoices, type ClinicAccessChoices } from "./browser/clinic-access-choices"
 export type { ClinicDashboardAuthScreenProps } from "./ClinicDashboardAuthScreen"
 export { reauthenticateClinicDashboardSession, submitClinicDashboardAuthAction } from "./browser/auth-api"

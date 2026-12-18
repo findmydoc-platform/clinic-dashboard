@@ -83,9 +83,13 @@ function GalleryStory({
     }
     return commands
   }, [initialSnapshot, scenario])
-  const controller = useClinicGalleryController({ commands, initialSnapshot: startingSnapshot, management })
+  const { attachGalleryWorkspace, ...controller } = useClinicGalleryController({
+    commands,
+    initialSnapshot: startingSnapshot,
+    management,
+  })
   return (
-    <div className="min-h-dvh bg-[var(--canvas)] p-4 sm:p-6 lg:p-8">
+    <div ref={attachGalleryWorkspace} className="min-h-dvh bg-[var(--canvas)] p-4 sm:p-6 lg:p-8">
       {!controller.model.open ? (
         <Button onClick={controller.actions.openGallery}>Open gallery manager</Button>
       ) : null}

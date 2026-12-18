@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { EditorDepartureIntent, EditorDepartureRequest } from "@/lib/editor-departure"
 import { AlertDialog } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -71,12 +71,14 @@ export function InquiryQueue({
     enterOpenInventory()
   }, [listEntryRequest, enterOpenInventory])
   const [departureOpen, setDepartureOpen] = useState(false)
-  const stayButtonRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!departureOpen) return
-    const frame = requestAnimationFrame(() => stayButtonRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [departureOpen])
+  const focusDepartureCancel = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button || !departureOpen) return
+      const frame = requestAnimationFrame(() => button.focus())
+      return () => cancelAnimationFrame(frame)
+    },
+    [departureOpen],
+  )
   const pendingDeparture = useRef<{ continuation: () => void; onCancel?: () => void } | undefined>(undefined)
   const cancelDeparture = useCallback(() => {
     const pending = pendingDeparture.current
@@ -108,16 +110,23 @@ export function InquiryQueue({
     },
     [cancelDeparture, controller.model.hasUnsavedDrafts, protectUnfinishedWork],
   )
-  useEffect(() => {
-    onNavigationRequestChange?.(requestNavigation)
-    return () => onNavigationRequestChange?.(null)
-  }, [onNavigationRequestChange, requestNavigation])
-  useEffect(
-    () => () => {
-      pendingDeparture.current?.onCancel?.()
-      pendingDeparture.current = undefined
+  const { mountInquiryWorkspace, observeInquiryList, observeInquiryDetail, openInquiry } = controller
+  const bindInquiryWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (!workspace) return
+      const detachWorkspace = mountInquiryWorkspace(workspace)
+      onNavigationRequestChange?.(requestNavigation)
+      return () => {
+        detachWorkspace?.()
+        onNavigationRequestChange?.(null)
+        queueMicrotask(() => {
+          if (workspace.isConnected) return
+          pendingDeparture.current?.onCancel?.()
+          pendingDeparture.current = undefined
+        })
+      }
     },
-    [],
+    [mountInquiryWorkspace, onNavigationRequestChange, requestNavigation],
   )
   const discardAndContinue = () => {
     if (!controller.discardUnfinishedWork()) return
@@ -128,67 +137,66 @@ export function InquiryQueue({
   }
   const [loadedOpening, setLoadedOpening] = useState<InquiryOpeningRequest>()
   const openingGenerationRef = useRef(0)
-  const openInquiryRef = useRef(controller.openInquiry)
-  useEffect(() => {
-    openInquiryRef.current = controller.openInquiry
-  }, [controller.openInquiry])
-  useEffect(() => {
-    const generation = ++openingGenerationRef.current
-    if (!openingRequest || !isActive) return
-    if (openingRequest.clinicId && openingRequest.clinicId !== clinicId) {
-      onOpeningResult?.({ ...openingRequest, status: "unavailable" })
-      return
-    }
-    void openInquiryRef
-      .current(openingRequest.inquiryId)
-      .then((loaded) => {
-        if (generation !== openingGenerationRef.current) return
-        if (loaded) setLoadedOpening(openingRequest)
-        else onOpeningResult?.({ ...openingRequest, status: "unavailable" })
-      })
-      .catch(() => {
-        if (generation === openingGenerationRef.current)
-          onOpeningResult?.({
-            requestId: openingRequest.requestId,
-            inquiryId: openingRequest.inquiryId,
-            status: "unavailable",
-          })
-      })
-    return () => {
-      openingGenerationRef.current += 1
-    }
-  }, [openingRequest, isActive, onOpeningResult, clinicId])
-  const handledTargetRef = useRef<string | undefined>(undefined)
+  const handledTarget = useRef<string | undefined>(undefined)
+  const showRequestedInquiry = useCallback(
+    (destination: HTMLDivElement | null) => {
+      if (!destination) return
+      if (!focusInquiryId) handledTarget.current = undefined
+      if (!openingRequest || !isActive) {
+        if (focusInquiryId && handledTarget.current !== focusInquiryId) {
+          handledTarget.current = focusInquiryId
+          void openInquiry(focusInquiryId)
+        }
+        return
+      }
+      const generation = ++openingGenerationRef.current
+      if (openingRequest.clinicId && openingRequest.clinicId !== clinicId) {
+        onOpeningResult?.({ ...openingRequest, status: "unavailable" })
+        return
+      }
 
-  useEffect(() => {
-    onDraftPresenceChange?.(controller.model.hasUnsavedDrafts)
-  }, [controller.model.hasUnsavedDrafts, onDraftPresenceChange])
-
-  useEffect(() => {
-    onUnreadCountChange?.(controller.model.totalUnreadCount)
-  }, [controller.model.totalUnreadCount, onUnreadCountChange])
-
-  useEffect(
-    () => () => {
-      onDraftPresenceChange?.(false)
+      void openInquiry(openingRequest.inquiryId)
+        .then((loaded) => {
+          if (generation !== openingGenerationRef.current) return
+          if (loaded) setLoadedOpening(openingRequest)
+          else onOpeningResult?.({ ...openingRequest, status: "unavailable" })
+        })
+        .catch(() => {
+          if (generation === openingGenerationRef.current) {
+            onOpeningResult?.({ ...openingRequest, status: "unavailable" })
+          }
+        })
+      return () => {
+        openingGenerationRef.current += 1
+      }
     },
-    [onDraftPresenceChange],
+    [openingRequest, isActive, onOpeningResult, clinicId, focusInquiryId, openInquiry],
   )
 
-  useEffect(() => {
-    if (!focusInquiryId) {
-      handledTargetRef.current = undefined
-      return
-    }
-    if (handledTargetRef.current === focusInquiryId) return
-
-    handledTargetRef.current = focusInquiryId
-    void controller.actions.onInquirySelect(focusInquiryId)
-  }, [controller.actions, focusInquiryId])
+  const { hasUnsavedDrafts, totalUnreadCount } = controller.model
+  const bindInquiryList = useCallback(
+    (list: HTMLElement | null) => {
+      if (!list) return
+      const detachList = observeInquiryList(list)
+      onDraftPresenceChange?.(hasUnsavedDrafts)
+      onUnreadCountChange?.(totalUnreadCount)
+      return () => {
+        detachList?.()
+        queueMicrotask(() => {
+          if (!list.isConnected) onDraftPresenceChange?.(false)
+        })
+      }
+    },
+    [observeInquiryList, hasUnsavedDrafts, totalUnreadCount, onDraftPresenceChange, onUnreadCountChange],
+  )
 
   return (
     <>
       <InquiryQueueScreen
+        workspaceRef={bindInquiryWorkspace}
+        listRef={bindInquiryList}
+        destinationRef={showRequestedInquiry}
+        detailRef={observeInquiryDetail}
         actions={controller.actions}
         focusHeading={
           focusHeading ||
@@ -214,7 +222,7 @@ export function InquiryQueue({
         description="Unsent replies, internal notes and pending attachments belong to the current clinic. Stay to finish them, or discard them before continuing."
         actions={
           <>
-            <Button ref={stayButtonRef} onClick={cancelDeparture} variant="outline">
+            <Button ref={focusDepartureCancel} onClick={cancelDeparture} variant="outline">
               Keep editing
             </Button>
             <Button onClick={discardAndContinue} variant="destructive">

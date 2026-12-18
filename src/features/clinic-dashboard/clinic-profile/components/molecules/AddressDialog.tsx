@@ -34,7 +34,7 @@ export function AddressDialog({
 }: AddressDialogProps) {
   const [draft, setDraft] = useState(address)
 
-  useEditorProtection({
+  const protectDialog = useEditorProtection({
     open,
     dirty: JSON.stringify(draft) !== JSON.stringify(address),
     draft,
@@ -44,6 +44,7 @@ export function AddressDialog({
 
   return (
     <Modal
+      dialogRef={protectDialog}
       description="Update the public address. Country is fixed to Türkiye."
       footer={
         <div className="flex justify-end gap-2">

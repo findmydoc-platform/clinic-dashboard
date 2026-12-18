@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useId, useLayoutEffect, useRef, useState, useCallback } from "react"
+import { useId, useLayoutEffect, useRef, useState, useCallback } from "react"
 import { createPortal } from "react-dom"
 import { Bell, X, MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -80,50 +80,54 @@ export function NotificationCenterPanel({
   const id = useId()
   const [menuId, setMenuId] = useState<string | null>(null)
   const restoreMarkFocus = useRef(false)
-  useEffect(() => {
-    const dialog = portalContainer
-    if (!dialog || dialog !== dialogRef.current || !dialog.isConnected) return
-    if (!open) {
-      if (dialog.open) {
-        dialog.close()
-        triggerRef.current?.focus()
+  const displayNotificationDialog = useCallback(
+    (surface: HTMLDivElement | null) => {
+      const dialog = surface?.closest("dialog")
+      if (!dialog || dialog !== dialogRef.current || dialog !== portalContainer || !dialog.isConnected) return
+      if (!open) {
+        if (dialog.open) {
+          dialog.close()
+          triggerRef.current?.focus()
+        }
+        return
       }
-      return
-    }
-    const mobile = window.matchMedia("(max-width: 639px)")
-    const show = () => {
-      if (!dialog.isConnected) return
-      if (dialog.open) dialog.close()
-      if (mobile.matches) dialog.showModal()
-      else dialog.show()
-      unreadRef.current?.focus()
-    }
-    show()
-    const outside = (event: PointerEvent) => {
-      if (
-        !mobile.matches &&
-        event.target instanceof Node &&
-        !dialog.contains(event.target) &&
-        !triggerRef.current?.contains(event.target)
-      )
-        onOpenChange(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
-        event.preventDefault()
-        onOpenChange(false)
+      const mobile = window.matchMedia("(max-width: 639px)")
+      const show = (responsiveChange?: MediaQueryListEvent) => {
+        if (!dialog.isConnected) return
+        if (dialog.open && !responsiveChange) return
+        if (dialog.open) dialog.close()
+        if (mobile.matches) dialog.showModal()
+        else dialog.show()
+        unreadRef.current?.focus()
       }
-    }
-    mobile.addEventListener("change", show)
-    document.addEventListener("pointerdown", outside)
-    document.addEventListener("keydown", escape)
-    return () => {
-      mobile.removeEventListener("change", show)
-      document.removeEventListener("pointerdown", outside)
-      document.removeEventListener("keydown", escape)
-    }
-  }, [open, onOpenChange, portalContainer])
+      show()
+      const outside = (event: PointerEvent) => {
+        if (
+          !mobile.matches &&
+          event.target instanceof Node &&
+          !dialog.contains(event.target) &&
+          !triggerRef.current?.contains(event.target)
+        )
+          onOpenChange(false)
+      }
+      const escape = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
+          event.preventDefault()
+          onOpenChange(false)
+        }
+      }
+      mobile.addEventListener("change", show)
+      document.addEventListener("pointerdown", outside)
+      document.addEventListener("keydown", escape)
+      return () => {
+        mobile.removeEventListener("change", show)
+        document.removeEventListener("pointerdown", outside)
+        document.removeEventListener("keydown", escape)
+      }
+    },
+    [open, onOpenChange, portalContainer],
+  )
   const count = model.unreadCount
   const countLabel =
     count === undefined
@@ -140,21 +144,25 @@ export function NotificationCenterPanel({
   const markedSelection = "notificationIds" in marking ? marking.notificationIds : undefined
   const restoredSelection = useRef<readonly string[] | undefined>(undefined)
   const hasReadyFeed = state.status === "ready"
-  useEffect(() => {
-    if (
-      !open ||
-      marking.status !== "confirmed" ||
-      !hasReadyFeed ||
-      restoredSelection.current === markedSelection
-    )
-      return
-    const frame = requestAnimationFrame(() => {
-      restoredSelection.current = markedSelection
-      if (document.activeElement === document.body)
-        (model.view === "unread" ? unreadRef : allRef).current?.focus()
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [open, marking.status, markedSelection, hasReadyFeed, model.view])
+  const restoreMarkConfirmationFocus = useCallback(
+    (status: HTMLParagraphElement | null) => {
+      if (
+        !status ||
+        !open ||
+        marking.status !== "confirmed" ||
+        !hasReadyFeed ||
+        restoredSelection.current === markedSelection
+      )
+        return
+      const frame = requestAnimationFrame(() => {
+        restoredSelection.current = markedSelection
+        if (document.activeElement === document.body)
+          (model.view === "unread" ? unreadRef : allRef).current?.focus()
+      })
+      return () => cancelAnimationFrame(frame)
+    },
+    [open, marking.status, markedSelection, hasReadyFeed, model.view],
+  )
   const markMessage =
     marking.status === "pending"
       ? "Marking as read…"
@@ -237,7 +245,10 @@ export function NotificationCenterPanel({
         }}
         className="fixed inset-x-0 top-auto bottom-0 z-50 m-0 h-[min(85dvh,48rem)] max-h-dvh w-full max-w-none overflow-hidden rounded-t-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl sm:absolute sm:top-[calc(100%+0.5rem)] sm:right-0 sm:bottom-auto sm:left-auto sm:h-auto sm:max-h-[calc(100dvh-6rem)] sm:w-[28rem] sm:rounded-lg"
       >
-        <div className="flex h-full max-h-[inherit] min-h-0 flex-col sm:h-auto">
+        <div
+          ref={displayNotificationDialog}
+          className="flex h-full max-h-[inherit] min-h-0 flex-col sm:h-auto"
+        >
           <div className="flex shrink-0 items-center justify-between px-4 pt-3">
             <h2 id={`${id}-title`} className="text-lg font-bold text-[var(--secondary)]">
               Notifications
@@ -264,6 +275,7 @@ export function NotificationCenterPanel({
           {markMessage ? (
             <div className="shrink-0 border-b border-[var(--border)] px-4 py-3 text-sm">
               <p
+                ref={restoreMarkConfirmationFocus}
                 role={
                   marking.status === "rejected" ||
                   marking.status === "unknown" ||

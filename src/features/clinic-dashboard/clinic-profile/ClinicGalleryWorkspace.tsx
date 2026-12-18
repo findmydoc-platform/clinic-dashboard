@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useCallback } from "react"
 import { ClinicGalleryManagerDialog } from "./components/organisms/ClinicGalleryManagerDialog"
 import { ClinicProfileGallery } from "./components/organisms/ClinicProfileGallery"
 import { useClinicGalleryController } from "./hooks/useClinicGalleryController"
@@ -28,19 +28,32 @@ export function ClinicGalleryWorkspace({
   onContextNavigationRequestChange: (request: DepartureRequest | null) => void
 }>) {
   const controller = useClinicGalleryController({ commands, initialSnapshot: snapshot, management, onSaved })
+  const { attachGalleryWorkspace } = controller
   const requestNavigation = controller.actions.requestNavigation
   const open = controller.model.open
-  useEffect(() => {
-    onNavigationRequestChange(open ? requestNavigation : undefined)
-    onContextNavigationRequestChange(open ? requestNavigation : null)
-    return () => {
-      onNavigationRequestChange(undefined)
-      onContextNavigationRequestChange(null)
-    }
-  }, [onContextNavigationRequestChange, onNavigationRequestChange, open, requestNavigation])
+  const registerGalleryWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (!workspace) return
+      const dispose = attachGalleryWorkspace(workspace)
+      onNavigationRequestChange(open ? requestNavigation : undefined)
+      onContextNavigationRequestChange(open ? requestNavigation : null)
+      return () => {
+        dispose?.()
+        onNavigationRequestChange(undefined)
+        onContextNavigationRequestChange(null)
+      }
+    },
+    [
+      attachGalleryWorkspace,
+      onContextNavigationRequestChange,
+      onNavigationRequestChange,
+      open,
+      requestNavigation,
+    ],
+  )
   const published = controller.model.snapshot?.items.filter((item) => item.status === "published") ?? []
   return (
-    <>
+    <div ref={registerGalleryWorkspace} className="contents">
       {!open ? (
         <div className="space-y-6">
           <h1 className="text-2xl font-bold text-[var(--foreground)]">Clinic gallery</h1>
@@ -59,6 +72,6 @@ export function ClinicGalleryWorkspace({
         </div>
       ) : null}
       <ClinicGalleryManagerDialog controller={controller} />
-    </>
+    </div>
   )
 }

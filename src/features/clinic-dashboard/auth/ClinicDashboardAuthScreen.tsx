@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react"
 import { AlertCircle, ArrowLeft, CheckCircle2, RefreshCw } from "lucide-react"
 import { BrandMark } from "@/components/brand/BrandMark"
 import { Button } from "@/components/ui/button"
@@ -116,7 +116,7 @@ function StatusMessage({
   tone,
 }: Readonly<{
   children: ReactNode
-  statusRef?: RefObject<HTMLDivElement | null>
+  statusRef?: Ref<HTMLDivElement>
   tone: "error" | "success"
 }>) {
   const Icon = tone === "error" ? AlertCircle : CheckCircle2
@@ -154,11 +154,12 @@ function PendingStatus({ children, pending }: Readonly<{ children: ReactNode; pe
 }
 
 function useStatusFocus(active: unknown) {
-  const statusRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (active) statusRef.current?.focus()
-  }, [active])
-  return statusRef
+  return useCallback(
+    (status: HTMLDivElement | null) => {
+      if (active) status?.focus()
+    },
+    [active],
+  )
 }
 
 function getRedirectTarget(

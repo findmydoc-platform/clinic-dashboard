@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import type { ReviewSourceCommands } from "../model/review-source-commands"
 import { ReviewSourceCommandError } from "../model/review-source-commands"
 import {
@@ -53,14 +53,14 @@ export function useReviewsController({
   )
   const dialogOperationId = useRef(0)
   const requestId = useRef(0)
-  useEffect(
-    () => () => {
+  const attachReviewWorkspace = useCallback((workspace: HTMLDivElement | null) => {
+    if (!workspace) return
+    return () => {
       requestId.current += 1
       exactGeneration.current += 1
       dialogOperationId.current += 1
-    },
-    [],
-  )
+    }
+  }, [])
 
   const clearDeniedAccess = useCallback(
     (error: unknown) => {
@@ -365,6 +365,7 @@ export function useReviewsController({
   }
 
   return {
+    attachReviewWorkspace,
     actions,
     openPublishedReviews: useCallback(() => {
       const filters = { ...defaultReviewListFilters, visibility: "published" as const }

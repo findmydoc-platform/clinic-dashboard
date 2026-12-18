@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useRef, useState, type ReactNode } from "react"
 import type { EditorDepartureRequest, ProtectedEditorWork } from "@/lib/editor-departure"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -122,16 +122,6 @@ export function ClinicProfile({
     management: galleryManagement,
     onSaved: handleGallerySaved,
   })
-  useEffect(() => {
-    onGalleryNavigationRequestChange?.(
-      galleryController.model.open ? galleryController.actions.requestNavigation : undefined,
-    )
-    return () => onGalleryNavigationRequestChange?.(undefined)
-  }, [
-    galleryController.actions.requestNavigation,
-    galleryController.model.open,
-    onGalleryNavigationRequestChange,
-  ])
   const source = useClinicProfileSourceController({
     commands: sourceCommands,
     initialSnapshot: sourceSnapshot,
@@ -139,6 +129,8 @@ export function ClinicProfile({
   })
   const { actions: sourceActions, model: sourceModel } = source
   const requestSourceNavigation = sourceActions.requestNavigation
+  const { attachGalleryWorkspace } = galleryController
+  const { protectProfileChanges } = source
   const hasBlockingDialog =
     treatmentController.model.dialogOpen || treatmentController.model.isBusy || Boolean(sourceModel.dialog)
   const requestNavigation = useCallback(
@@ -180,24 +172,43 @@ export function ClinicProfile({
     },
     [hasBlockingDialog, requestSourceNavigation, treatmentController.model.dialogOpen],
   )
-  useEffect(() => {
-    const hasEditor =
-      hasBlockingDialog ||
-      isDoctorEditorOpen ||
-      sourceModel.mode !== "view" ||
-      sourceModel.operation !== "idle" ||
-      galleryController.model.open
-    onNavigationRequestChange?.(hasEditor ? requestNavigation : null)
-    return () => onNavigationRequestChange?.(null)
-  }, [
-    hasBlockingDialog,
-    isDoctorEditorOpen,
-    galleryController.model.open,
-    onNavigationRequestChange,
-    requestNavigation,
-    sourceModel.mode,
-    sourceModel.operation,
-  ])
+  const registerProfileWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (!workspace) return
+      const releaseGallery = attachGalleryWorkspace(workspace)
+      const releaseProfile = protectProfileChanges(workspace)
+      const galleryOpen = galleryController.model.open
+      const hasEditor =
+        hasBlockingDialog ||
+        isDoctorEditorOpen ||
+        sourceModel.mode !== "view" ||
+        sourceModel.operation !== "idle" ||
+        galleryOpen
+      onNavigationRequestChange?.(hasEditor ? requestNavigation : null)
+      onGalleryNavigationRequestChange?.(
+        galleryOpen ? galleryController.actions.requestNavigation : undefined,
+      )
+      return () => {
+        releaseGallery?.()
+        releaseProfile?.()
+        onGalleryNavigationRequestChange?.(undefined)
+        onNavigationRequestChange?.(null)
+      }
+    },
+    [
+      galleryController.actions.requestNavigation,
+      attachGalleryWorkspace,
+      galleryController.model.open,
+      hasBlockingDialog,
+      isDoctorEditorOpen,
+      onGalleryNavigationRequestChange,
+      onNavigationRequestChange,
+      requestNavigation,
+      protectProfileChanges,
+      sourceModel.mode,
+      sourceModel.operation,
+    ],
+  )
   const openGallery = galleryController.actions.openGallery
   const openTreatmentCreate = treatmentController.actions.openCreate
   const requestProfileReview = sourceActions.requestReview
@@ -217,84 +228,96 @@ export function ClinicProfile({
       : sourceModel.published
   const treatments = treatmentController.model
 
-  useEffect(() => {
-    if (!focusTarget) return
+  const focusProfileEditor = useCallback(
+    (surface: HTMLDivElement | null) => {
+      if (!surface || !focusTarget) return
 
-    switch (focusTarget) {
-      case "conflict":
-        return
-      case "basic-information":
-      case "languages":
-        if (!isClinicProfileManagementInteractive(sourceProfileManagement) || !sourceModel.snapshot) {
+      switch (focusTarget) {
+        case "conflict":
           return
-        }
-        if (sourceModel.mode === "view") startProfileEditing()
-        if (sourceModel.mode === "review") setProfileMode("edit")
-        return
-      case "address":
-      case "opening-hours": {
-        if (!isClinicProfileManagementInteractive(sourceProfileManagement) || !sourceModel.snapshot) {
+        case "basic-information":
+        case "languages":
+          if (!isClinicProfileManagementInteractive(sourceProfileManagement) || !sourceModel.snapshot) {
+            return
+          }
+          if (sourceModel.mode === "view") startProfileEditing()
+          if (sourceModel.mode === "review") setProfileMode("edit")
           return
-        }
-        if (sourceModel.mode === "view") {
-          startProfileEditing()
-          return
-        }
-        if (sourceModel.mode === "review") {
-          setProfileMode("edit")
-          return
-        }
-        if (sourceModel.mode !== "edit") return
-        setProfileDialog(focusTarget === "address" ? "address" : "hours")
-        onFocusHandled()
-        return
-      }
-      case "gallery":
-        if (!isClinicProfileManagementVisible(galleryManagement)) return
-        openGallery()
-        onFocusHandled()
-        return
-      case "treatments":
-        if (
-          !isClinicProfileManagementInteractive(treatmentManagement) ||
-          treatments.snapshot.status !== "ready"
-        ) {
-          return
-        }
-        openTreatmentCreate()
-        onFocusHandled()
-        return
-      case "review-publish":
-        if (!isClinicProfileManagementInteractive(sourceProfileManagement) || !sourceModel.snapshot) {
-          return
-        }
-        if (sourceModel.mode === "review") {
+        case "address":
+        case "opening-hours": {
+          if (!isClinicProfileManagementInteractive(sourceProfileManagement) || !sourceModel.snapshot) {
+            return
+          }
+          if (sourceModel.mode === "view") {
+            startProfileEditing()
+            return
+          }
+          if (sourceModel.mode === "review") {
+            setProfileMode("edit")
+            return
+          }
+          if (sourceModel.mode !== "edit") return
+          setProfileDialog(focusTarget === "address" ? "address" : "hours")
           onFocusHandled()
           return
         }
-        if (sourceModel.mode !== "conflict") requestProfileReview()
-        return
-      default: {
-        const unreachableTarget: never = focusTarget
-        throw new Error(`Unknown clinic profile focus target: ${unreachableTarget}`)
+        case "gallery":
+          if (!isClinicProfileManagementVisible(galleryManagement)) return
+          openGallery()
+          onFocusHandled()
+          return
+        case "treatments":
+          if (
+            !isClinicProfileManagementInteractive(treatmentManagement) ||
+            treatments.snapshot.status !== "ready"
+          ) {
+            return
+          }
+          openTreatmentCreate()
+          onFocusHandled()
+          return
+        case "review-publish":
+          if (!isClinicProfileManagementInteractive(sourceProfileManagement) || !sourceModel.snapshot) {
+            return
+          }
+          if (sourceModel.mode === "review") {
+            onFocusHandled()
+            return
+          }
+          if (sourceModel.mode !== "conflict") requestProfileReview()
+          return
+        default: {
+          const unreachableTarget: never = focusTarget
+          throw new Error(`Unknown clinic profile focus target: ${unreachableTarget}`)
+        }
       }
-    }
-  }, [
-    focusTarget,
-    galleryManagement,
-    onFocusHandled,
-    openGallery,
-    openTreatmentCreate,
-    requestProfileReview,
-    setProfileDialog,
-    setProfileMode,
-    sourceModel.mode,
-    sourceModel.snapshot,
-    sourceProfileManagement,
-    startProfileEditing,
-    treatmentManagement,
-    treatments.snapshot.status,
-  ])
+    },
+    [
+      focusTarget,
+      galleryManagement,
+      onFocusHandled,
+      openGallery,
+      openTreatmentCreate,
+      requestProfileReview,
+      setProfileDialog,
+      setProfileMode,
+      sourceModel.mode,
+      sourceModel.snapshot,
+      sourceProfileManagement,
+      startProfileEditing,
+      treatmentManagement,
+      treatments.snapshot.status,
+    ],
+  )
+
+  const attachProfileWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      const unregister = registerProfileWorkspace(workspace)
+      focusProfileEditor(workspace)
+      return unregister
+    },
+    [registerProfileWorkspace, focusProfileEditor],
+  )
 
   const screenActions: ClinicProfileScreenActions = {
     onAddressEdit: () => sourceActions.setDialog("address"),
@@ -317,7 +340,7 @@ export function ClinicProfile({
   }
 
   return (
-    <>
+    <div ref={attachProfileWorkspace} className="contents">
       {!galleryController.model.open ? (
         <ClinicProfileScreen
           doctorContextNavigation={doctorContextNavigation}
@@ -505,6 +528,6 @@ export function ClinicProfile({
         open={sourceModel.confirmation === "reload"}
         title="Replace local values?"
       />
-    </>
+    </div>
   )
 }

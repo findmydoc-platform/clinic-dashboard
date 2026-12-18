@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react"
+import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react"
 import type { ClinicDashboardReauthenticationCommand } from "@/features/clinic-dashboard/auth/public"
 import { createInquiryAttachmentAccessPaths } from "../browser/inquiry-attachment-paths"
 import type { InquiryWorkspaceCommands } from "../model/inquiry-status-commands"
@@ -113,6 +113,9 @@ export function useInquiryQueueController({
   model: InquiryWorkspaceViewModel
   openInquiry: (inquiryId: string) => Promise<boolean>
   enterOpenInventory: () => void
+  mountInquiryWorkspace: (workspace: HTMLDivElement | null) => void | (() => void)
+  observeInquiryList: (list: HTMLElement | null) => void | (() => void)
+  observeInquiryDetail: (detail: HTMLElement | null) => void | (() => void)
 }> {
   const [state, dispatch] = useReducer(inquiryQueueReducer, snapshot, createInquiryQueueState)
   const onAccessLostRef = useRef(onAccessLost)
@@ -159,30 +162,29 @@ export function useInquiryQueueController({
     [model.selectedInquiry, clinicId],
   )
 
-  useEffect(() => {
-    isMountedRef.current = true
-    return () => {
-      isMountedRef.current = false
-      window.clearTimeout(searchTimeoutRef.current)
-    }
-  }, [])
+  const hasDrafts = hasUnsavedInquiryDrafts(state)
+  const mountInquiryWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (!workspace) return
+      isMountedRef.current = true
+      isWorkspaceActiveRef.current = isActive
+      if (isActive && !wasWorkspaceActiveRef.current && selectedInquiryIdRef.current) {
+        automaticReadIntentRef.current = selectedInquiryIdRef.current
+      }
+      wasWorkspaceActiveRef.current = isActive
 
-  useEffect(() => {
-    isWorkspaceActiveRef.current = isActive
-    if (isActive && !wasWorkspaceActiveRef.current && selectedInquiryIdRef.current) {
-      automaticReadIntentRef.current = selectedInquiryIdRef.current
-    }
-    wasWorkspaceActiveRef.current = isActive
-  }, [isActive])
-
-  useEffect(() => {
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!hasUnsavedInquiryDrafts(state)) return
-      event.preventDefault()
-    }
-    window.addEventListener("beforeunload", warnBeforeUnload)
-    return () => window.removeEventListener("beforeunload", warnBeforeUnload)
-  }, [state])
+      const protectDrafts = (event: BeforeUnloadEvent) => event.preventDefault()
+      if (hasDrafts) window.addEventListener("beforeunload", protectDrafts)
+      return () => {
+        if (hasDrafts) window.removeEventListener("beforeunload", protectDrafts)
+        isMountedRef.current = false
+        void Promise.resolve().then(() => {
+          if (!isMountedRef.current) window.clearTimeout(searchTimeoutRef.current)
+        })
+      }
+    },
+    [hasDrafts, isActive],
+  )
 
   const invalidateInquiryRuntime = useCallback((inquiryId: string) => {
     uploadGenerationRef.current.set(inquiryId, (uploadGenerationRef.current.get(inquiryId) ?? 0) + 1)
@@ -585,11 +587,10 @@ export function useInquiryQueueController({
   )
 
   const loadSelectedInquiry = useCallback(
-    async (inquiryId: string, kind: "background" | "initial" | "manual") => {
+    async (inquiryId: string, kind: "background" | "initial" | "manual", knownChangeCursor?: string) => {
       const requestGeneration = detailRequestGenerationRef.current + 1
       detailRequestGenerationRef.current = requestGeneration
       if (kind === "initial") automaticReadIntentRef.current = inquiryId
-      const knownChangeCursor = kind === "initial" ? undefined : state.details[inquiryId]?.changeCursor
       if (kind === "initial") dispatch({ inquiryId, type: "inquiryLoadStarted" })
       if (kind === "manual") dispatch({ type: "refreshStarted" })
 
@@ -623,76 +624,85 @@ export function useInquiryQueueController({
       }
       return result
     },
-    [applyInquiryAccessLoss, applySessionLoss, commands, state.details],
+    [applyInquiryAccessLoss, applySessionLoss, commands],
   )
 
-  useEffect(() => {
-    const inquiry = model.selectedInquiry
-    if (!isActive || !inquiry || automaticReadIntentRef.current !== inquiry.id) return
-    if (document.visibilityState !== "visible") return
-    automaticReadIntentRef.current = undefined
-    if (!inquiry.unread.isUnread || !inquiry.actions.canMarkRead) return
-    const activityId = latestVisibleActivityId(inquiry)
-    const readKey = `${inquiry.id}:${activityId ?? inquiry.changeCursor}`
-    if (automaticReadInFlightRef.current === readKey) return
-    automaticReadInFlightRef.current = readKey
-    void updateReadPosition(inquiry, "read", "automatic").finally(() => {
-      if (automaticReadInFlightRef.current === readKey) automaticReadInFlightRef.current = undefined
-    })
-  }, [isActive, model.selectedInquiry, updateReadPosition])
-
-  useEffect(() => {
-    if (!isActive) return
-    let inFlight = false
-    const refreshQueueIfVisible = async () => {
-      if (inFlight || document.visibilityState !== "visible" || !navigator.onLine) return
-      inFlight = true
-      await loadQueuePage({ mode: "refresh" })
-      inFlight = false
-    }
-    const interval = window.setInterval(() => void refreshQueueIfVisible(), POLLING_INTERVAL_MS)
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") void refreshQueueIfVisible()
-    }
-    window.addEventListener("focus", refreshQueueIfVisible)
-    window.addEventListener("online", refreshQueueIfVisible)
-    document.addEventListener("visibilitychange", onVisibilityChange)
-    return () => {
-      window.clearInterval(interval)
-      window.removeEventListener("focus", refreshQueueIfVisible)
-      window.removeEventListener("online", refreshQueueIfVisible)
-      document.removeEventListener("visibilitychange", onVisibilityChange)
-    }
-  }, [isActive, loadQueuePage])
-
-  useEffect(() => {
-    const inquiry = model.selectedInquiry
-    if (!isActive || !inquiry) return
-
-    let inFlight = false
-    const refreshIfVisible = async () => {
-      if (inFlight || document.visibilityState !== "visible" || !navigator.onLine) return
-      inFlight = true
-      await loadSelectedInquiry(inquiry.id, "background")
-      inFlight = false
-    }
-    const interval = window.setInterval(() => void refreshIfVisible(), POLLING_INTERVAL_MS)
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        automaticReadIntentRef.current = inquiry.id
-        void refreshIfVisible()
+  const observeInquiryList = useCallback(
+    (list: HTMLElement | null) => {
+      if (!list || !isActive) return
+      let inFlight = false
+      const refreshQueueIfVisible = async () => {
+        if (inFlight || document.visibilityState !== "visible" || !navigator.onLine) return
+        inFlight = true
+        await loadQueuePage({ mode: "refresh" })
+        inFlight = false
       }
-    }
-    window.addEventListener("focus", refreshIfVisible)
-    window.addEventListener("online", refreshIfVisible)
-    document.addEventListener("visibilitychange", onVisibilityChange)
-    return () => {
-      window.clearInterval(interval)
-      window.removeEventListener("focus", refreshIfVisible)
-      window.removeEventListener("online", refreshIfVisible)
-      document.removeEventListener("visibilitychange", onVisibilityChange)
-    }
-  }, [isActive, loadSelectedInquiry, model.selectedInquiry])
+      const interval = window.setInterval(() => void refreshQueueIfVisible(), POLLING_INTERVAL_MS)
+      const onVisibilityChange = () => {
+        if (document.visibilityState === "visible") void refreshQueueIfVisible()
+      }
+      window.addEventListener("focus", refreshQueueIfVisible)
+      window.addEventListener("online", refreshQueueIfVisible)
+      document.addEventListener("visibilitychange", onVisibilityChange)
+      return () => {
+        window.clearInterval(interval)
+        window.removeEventListener("focus", refreshQueueIfVisible)
+        window.removeEventListener("online", refreshQueueIfVisible)
+        document.removeEventListener("visibilitychange", onVisibilityChange)
+      }
+    },
+    [isActive, loadQueuePage],
+  )
+
+  const observeInquiryDetail = useCallback(
+    (detail: HTMLElement | null) => {
+      const inquiry = model.selectedInquiry
+      if (!detail || !isActive || !inquiry) return
+      let attached = true
+      void Promise.resolve().then(() => {
+        if (!attached || automaticReadIntentRef.current !== inquiry.id) return
+        if (document.visibilityState !== "visible") return
+        automaticReadIntentRef.current = undefined
+        if (!inquiry.unread.isUnread || !inquiry.actions.canMarkRead) return
+        const activityId = latestVisibleActivityId(inquiry)
+        const readKey = `${inquiry.id}:${activityId ?? inquiry.changeCursor}`
+        if (automaticReadInFlightRef.current === readKey) return
+        automaticReadInFlightRef.current = readKey
+        void updateReadPosition(inquiry, "read", "automatic").finally(() => {
+          if (automaticReadInFlightRef.current === readKey) automaticReadInFlightRef.current = undefined
+        })
+      })
+
+      let inFlight = false
+      const refreshIfVisible = async () => {
+        if (inFlight || document.visibilityState !== "visible" || !navigator.onLine) return
+        inFlight = true
+        try {
+          await loadSelectedInquiry(inquiry.id, "background", inquiry.changeCursor)
+        } finally {
+          inFlight = false
+        }
+      }
+      const interval = window.setInterval(() => void refreshIfVisible(), POLLING_INTERVAL_MS)
+      const onVisibilityChange = () => {
+        if (document.visibilityState === "visible") {
+          automaticReadIntentRef.current = inquiry.id
+          void refreshIfVisible()
+        }
+      }
+      window.addEventListener("focus", refreshIfVisible)
+      window.addEventListener("online", refreshIfVisible)
+      document.addEventListener("visibilitychange", onVisibilityChange)
+      return () => {
+        attached = false
+        window.clearInterval(interval)
+        window.removeEventListener("focus", refreshIfVisible)
+        window.removeEventListener("online", refreshIfVisible)
+        document.removeEventListener("visibilitychange", onVisibilityChange)
+      }
+    },
+    [isActive, loadSelectedInquiry, model.selectedInquiry, updateReadPosition],
+  )
 
   const refreshAfterMutationRef = useRef<() => Promise<unknown>>(async () => undefined)
   useLayoutEffect(() => {
@@ -755,7 +765,7 @@ export function useInquiryQueueController({
         result.error.code === "service-timeout" || result.error.code === "service-unavailable"
       if (!resultIsAmbiguous) pendingKeysRef.current.delete(signature)
       if (resultIsAmbiguous && model.selectedInquiry) {
-        await loadSelectedInquiry(model.selectedInquiry.id, "background")
+        await loadSelectedInquiry(model.selectedInquiry.id, "background", model.selectedInquiry.changeCursor)
       }
       if (model.selectedInquiry && applyInquiryAccessLoss(result, model.selectedInquiry.id)) return false
       dispatch({
@@ -1043,7 +1053,7 @@ export function useInquiryQueueController({
           })
           return
         }
-        const refreshed = await loadSelectedInquiry(selected.id, "background")
+        const refreshed = await loadSelectedInquiry(selected.id, "background", selected.changeCursor)
         if (!refreshed?.ok) {
           if (
             refreshed?.error.code !== "access-denied" &&
@@ -1091,7 +1101,7 @@ export function useInquiryQueueController({
         })
         const inquiryId = selected?.id ?? state.selectedInquiryId
         if (inquiryId) {
-          await loadSelectedInquiry(inquiryId, selected ? "manual" : "initial")
+          await loadSelectedInquiry(inquiryId, selected ? "manual" : "initial", selected?.changeCursor)
         }
       },
       onSearchQueryChange(query) {
@@ -1230,6 +1240,9 @@ export function useInquiryQueueController({
 
   return {
     actions,
+    mountInquiryWorkspace,
+    observeInquiryList,
+    observeInquiryDetail,
     discardUnfinishedWork,
     protectUnfinishedWork,
     model: { ...model, attachmentAccessPaths },

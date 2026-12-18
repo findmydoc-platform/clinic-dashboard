@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useState } from "react"
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test"
 import {
@@ -147,17 +147,21 @@ function MinuteRefreshHarness(args: React.ComponentProps<typeof ClinicDashboardW
       },
     }
   })
-  useEffect(() => {
-    const descriptor = Object.getOwnPropertyDescriptor(document, "visibilityState")
-    Object.defineProperty(document, "visibilityState", { configurable: true, get: scenario.visibility })
-    return () => {
-      if (descriptor) Object.defineProperty(document, "visibilityState", descriptor)
-      else Reflect.deleteProperty(document, "visibilityState")
-    }
-  }, [scenario])
+  const simulateDocumentVisibility = useCallback(
+    (controls: HTMLDivElement | null) => {
+      if (!controls) return
+      const descriptor = Object.getOwnPropertyDescriptor(document, "visibilityState")
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: scenario.visibility })
+      return () => {
+        if (descriptor) Object.defineProperty(document, "visibilityState", descriptor)
+        else Reflect.deleteProperty(document, "visibilityState")
+      }
+    },
+    [scenario],
+  )
   return (
     <>
-      <div aria-label="Browser test controls">
+      <div ref={simulateDocumentVisibility} aria-label="Browser test controls">
         <button onClick={() => scenario.advance(60_000)}>Advance 60 seconds</button>
         <button onClick={() => scenario.advance(59_999)}>Advance 59999 milliseconds</button>
         <button onClick={() => scenario.advance(1)}>Advance 1 millisecond</button>

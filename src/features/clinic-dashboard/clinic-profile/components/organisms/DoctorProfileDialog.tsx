@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { Camera, CirclePlus, X } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -74,6 +74,7 @@ type DoctorProfileDialogProps = Readonly<{
   initialDoctor?: DoctorProfile
   medicalSpecialties: readonly MedicalSpecialtyOption[]
   navigationNotice?: string
+  onEditorPresenceChange?: (open: boolean) => void
   onNavigationRequestChange?: (request: DoctorEditorDepartureRequest | null) => void
   onOpenChange: (open: boolean) => void
   onSave: (draft: DoctorProfileDraft, persistedDoctor?: DoctorProfile) => Promise<DoctorProfileSaveResult>
@@ -192,17 +193,12 @@ export function DoctorProfileDialog({
   medicalSpecialties,
   navigationNotice,
   onOpenChange,
+  onEditorPresenceChange,
   onNavigationRequestChange,
   onSave,
   open,
 }: DoctorProfileDialogProps) {
   const mounted = useRef(false)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
   const initialDraft = useMemo(() => createDoctorProfileDraft(initialDoctor), [initialDoctor])
   const [draft, setDraft] = useState(initialDraft)
   const [persistedDoctor, setPersistedDoctor] = useState(initialDoctor)
@@ -227,13 +223,6 @@ export function DoctorProfileDialog({
   const hasAvailableSpecialty = medicalSpecialties.some(({ id }) => !assignedSpecialtyIds.has(id))
   const isSaving = saveState === "saving"
   const creationNeedsReload = draft.creationStatus === "unknown"
-
-  useEffect(
-    () => () => {
-      if (imagePreviewUrlRef.current) URL.revokeObjectURL(imagePreviewUrlRef.current)
-    },
-    [],
-  )
 
   const [hasPendingDeparture, setHasPendingDeparture] = useState(false)
   const pendingDeparture = useRef<{ continuation: () => void; onCancel?: () => void } | undefined>(undefined)
@@ -299,18 +288,32 @@ export function DoctorProfileDialog({
       saveState,
     ],
   )
-  useEffect(() => {
-    onNavigationRequestChange?.(requestNavigation)
-    return () => onNavigationRequestChange?.(null)
-  }, [onNavigationRequestChange, requestNavigation])
-  useEffect(
-    () => () => {
+  const registerDoctorPresence = useCallback(
+    (heading: HTMLLegendElement | null) => {
+      if (!heading || !open) return
+      onEditorPresenceChange?.(true)
+      return () => onEditorPresenceChange?.(false)
+    },
+    [onEditorPresenceChange, open],
+  )
+  const registerDoctorDeparture = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (!dialog) return
+      onNavigationRequestChange?.(requestNavigation)
+      return () => onNavigationRequestChange?.(null)
+    },
+    [onNavigationRequestChange, requestNavigation],
+  )
+  const attachDoctorEditor = useCallback((editor: HTMLFieldSetElement | null) => {
+    if (!editor) return
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (imagePreviewUrlRef.current) URL.revokeObjectURL(imagePreviewUrlRef.current)
       pendingDeparture.current?.onCancel?.()
       pendingDeparture.current = undefined
-    },
-    [],
-  )
-
+    }
+  }, [])
   const updateDraft = (update: Partial<DoctorProfileDraft>) => {
     setDraft((current) => ({ ...current, ...update }))
     cancelDeparture()
@@ -388,6 +391,7 @@ export function DoctorProfileDialog({
 
   return (
     <Modal
+      dialogRef={registerDoctorDeparture}
       contentClassName="p-0 sm:p-0"
       headerMeta={contextNavigation}
       footer={
@@ -441,8 +445,14 @@ export function DoctorProfileDialog({
           {navigationNotice}
         </p>
       ) : null}
-      <fieldset className="grid md:grid-cols-[minmax(17rem,0.34fr)_minmax(0,0.66fr)]" disabled={isSaving}>
-        <legend className="sr-only">Doctor profile</legend>
+      <fieldset
+        ref={attachDoctorEditor}
+        className="grid md:grid-cols-[minmax(17rem,0.34fr)_minmax(0,0.66fr)]"
+        disabled={isSaving}
+      >
+        <legend ref={registerDoctorPresence} className="sr-only">
+          Doctor profile
+        </legend>
 
         <section className="space-y-3 border-b border-[var(--border)] p-5 sm:p-6 md:border-r md:border-b-0">
           <div className="flex flex-col items-center text-center">

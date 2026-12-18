@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import type { InquiryOpenInventoryCommands } from "@/features/clinic-dashboard/messages/public"
 import type { OperationalWorkloadCardState } from "../model/operational-workload"
 
@@ -12,76 +12,91 @@ type Input = Readonly<{
   onAccessLost?: () => void
 }>
 
+const loading: OperationalWorkloadCardState = { status: "loading" }
+const getServerSnapshot = () => loading
+
+function createInquiryInventoryStore(commands: InquiryOpenInventoryCommands) {
+  let snapshot: OperationalWorkloadCardState = loading
+  const getSnapshot = () => snapshot
+
+  function observe(onChange: () => void, accessFailure: (failure: "unauthorized" | "access-denied") => void) {
+    let observing = true
+    let pending: Promise<void> | undefined
+
+    function publish(next: OperationalWorkloadCardState) {
+      snapshot = next
+      onChange()
+    }
+
+    function refresh() {
+      if (!observing) return Promise.resolve()
+      if (pending) return pending
+      pending = Promise.resolve()
+        .then(() => commands.loadOpenInventory())
+        .catch(() => ({ ok: false, error: { code: "service-unavailable" } }) as const)
+        .then((response) => {
+          if (!observing) return
+          if (response?.ok) {
+            publish({ status: "ready", count: response.value.count, refreshState: "idle" })
+            return
+          }
+          const failure = response?.error.code
+          const lostAccess = failure === "unauthorized" || failure === "access-denied"
+          publish(
+            !lostAccess && snapshot.status === "ready"
+              ? { ...snapshot, refreshState: "stale" }
+              : { status: "unavailable" },
+          )
+          if (lostAccess) accessFailure(failure)
+        })
+        .finally(() => {
+          pending = undefined
+        })
+      publish(
+        snapshot.status === "ready"
+          ? { ...snapshot, refreshState: snapshot.refreshState === "stale" ? "stale" : "updating" }
+          : loading,
+      )
+      return pending
+    }
+
+    queueMicrotask(() => {
+      if (!pending) void refresh()
+    })
+    return {
+      refresh,
+      unsubscribe() {
+        observing = false
+      },
+    }
+  }
+
+  return { getSnapshot, observe }
+}
+
 export function useOpenInquiryInventory({ scope, commands, enabled, onSessionLost, onAccessLost }: Input) {
-  const [result, setResult] = useState<Readonly<{ scope: string; state: OperationalWorkloadCardState }>>()
-  const generation = useRef(0)
-  const scopeRef = useRef(scope)
-  const pending = useRef<Readonly<{ scope: string; promise: Promise<void> }> | undefined>(undefined)
+  const [store] = useMemo(() => [createInquiryInventoryStore(commands), scope] as const, [commands, scope])
   const callbacks = useRef({ onSessionLost, onAccessLost })
   useLayoutEffect(() => {
     callbacks.current = { onSessionLost, onAccessLost }
   }, [onSessionLost, onAccessLost])
-  useLayoutEffect(() => {
-    scopeRef.current = scope
-    generation.current += 1
-    pending.current = undefined
-    return () => {
-      generation.current += 1
-      pending.current = undefined
-    }
-  }, [scope, commands, enabled])
-  const refresh = useCallback(() => {
-    if (!enabled) return Promise.resolve()
-    if (pending.current?.scope === scope) return pending.current.promise
-    const request = ++generation.current
-    const current = () => request === generation.current && scopeRef.current === scope
-    setResult((previous) => ({
-      scope,
-      state:
-        previous?.scope === scope && previous.state.status === "ready"
-          ? {
-              ...previous.state,
-              refreshState: previous.state.refreshState === "stale" ? "stale" : "updating",
-            }
-          : { status: "loading" },
-    }))
-    const promise = Promise.resolve()
-      .then(() => commands.loadOpenInventory())
-      .catch(() => ({ ok: false, error: { code: "service-unavailable" } }) as const)
-      .then((response) => {
-        if (!current()) return
-        if (!response || !response.ok) {
-          const accessFailure =
-            response?.error.code === "unauthorized" || response?.error.code === "access-denied"
-          setResult((previous) => ({
-            scope,
-            state:
-              !accessFailure && previous?.scope === scope && previous.state.status === "ready"
-                ? { ...previous.state, refreshState: "stale" }
-                : { status: "unavailable" },
-          }))
-          if (response?.error.code === "unauthorized") callbacks.current.onSessionLost?.()
-          if (response?.error.code === "access-denied") callbacks.current.onAccessLost?.()
-          return
-        }
-        setResult({ scope, state: { status: "ready", count: response.value.count, refreshState: "idle" } })
+  const refreshInventory = useRef<() => Promise<void>>(undefined)
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!enabled) return () => undefined
+      const observation = store.observe(onChange, (failure) => {
+        if (failure === "unauthorized") callbacks.current.onSessionLost?.()
+        else callbacks.current.onAccessLost?.()
       })
-      .finally(() => {
-        if (current()) pending.current = undefined
-      })
-    pending.current = { scope, promise }
-    return promise
-  }, [commands, scope, enabled])
-  useEffect(() => {
-    let active = true
-    if (enabled)
-      queueMicrotask(() => {
-        if (active) void refresh()
-      })
-    return () => {
-      active = false
-      generation.current += 1
-    }
-  }, [enabled, refresh])
-  return { state: result?.scope === scope ? result.state : ({ status: "loading" } as const), refresh }
+      refreshInventory.current = observation.refresh
+      return () => {
+        if (refreshInventory.current === observation.refresh) refreshInventory.current = undefined
+        observation.unsubscribe()
+      }
+    },
+    [enabled, store],
+  )
+  const state = useSyncExternalStore(subscribe, store.getSnapshot, getServerSnapshot)
+  const refresh = useCallback(() => refreshInventory.current?.() ?? Promise.resolve(), [])
+  return { state, refresh }
 }

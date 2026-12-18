@@ -1,8 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { ReviewSourceCommandError } from "../model/review-source-commands"
-import type { ReviewSourceCommands } from "../model/review-source-commands"
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import { ReviewSourceCommandError, type ReviewSourceCommands } from "../model/review-source-commands"
 import type { ReviewWorkloadState } from "../model/review-workload"
 
 type Input = Readonly<{
@@ -12,82 +11,97 @@ type Input = Readonly<{
   onAccessFailure?: (failure: "unauthorized" | "forbidden") => void
 }>
 
-export function useReviewWorkloadController({ scope, commands, enabled = true, onAccessFailure }: Input) {
-  const [result, setResult] = useState<Readonly<{ scope: string; state: ReviewWorkloadState }>>()
-  const callbacks = useRef(onAccessFailure)
-  useLayoutEffect(() => {
-    callbacks.current = onAccessFailure
-  }, [onAccessFailure])
-  const generation = useRef(0)
-  const activeRead = useRef<Readonly<{ abort: AbortController; promise: Promise<void> }> | undefined>(
-    undefined,
-  )
-  useLayoutEffect(() => {
-    generation.current += 1
-    activeRead.current = undefined
-    return () => {
-      generation.current += 1
-      activeRead.current?.abort.abort()
-      activeRead.current = undefined
+const loading: ReviewWorkloadState = { status: "loading" }
+const getServerSnapshot = () => loading
+
+function createReviewWorkloadStore(commands: ReviewSourceCommands) {
+  let snapshot = loading as ReviewWorkloadState
+  let pending: { abort: AbortController; promise: Promise<void> } | undefined
+  const getSnapshot = () => snapshot
+
+  function subscribe(onChange: () => void, onAccessFailure: Input["onAccessFailure"]) {
+    let observing = true
+    let read: AbortController | undefined
+
+    function publish(next: ReviewWorkloadState) {
+      snapshot = next
+      onChange()
     }
-  }, [scope, commands, enabled])
-  const retry = useCallback(() => {
-    if (!enabled) return Promise.resolve()
-    if (activeRead.current) return activeRead.current.promise
-    const abort = new AbortController()
-    const current = ++generation.current
-    setResult((previous) => ({
-      scope,
-      state:
-        previous?.scope === scope && previous.state.status === "ready"
-          ? {
-              ...previous.state,
-              refreshState: previous.state.refreshState === "stale" ? "stale" : "updating",
-            }
-          : { status: "loading" },
-    }))
-    const promise = Promise.resolve()
-      .then(() => commands.loadWorkload(abort.signal))
-      .then(
-        (workload) => {
-          if (abort.signal.aborted || current !== generation.current) return
-          setResult({ scope, state: { status: "ready", workload, refreshState: "idle" } })
-        },
-        (error: unknown) => {
-          if (abort.signal.aborted || current !== generation.current) return
-          const accessFailure =
-            error instanceof ReviewSourceCommandError &&
-            (error.kind === "unauthorized" || error.kind === "forbidden")
-              ? error.kind
-              : undefined
-          setResult((previous) => ({
-            scope,
-            state:
-              !accessFailure && previous?.scope === scope && previous.state.status === "ready"
-                ? { ...previous.state, refreshState: "stale" }
+
+    function retry() {
+      if (!observing) return Promise.resolve()
+      if (pending) return pending.promise
+      const abort = new AbortController()
+      read = abort
+      const promise = Promise.resolve()
+        .then(() => commands.loadWorkload(abort.signal))
+        .then(
+          (workload) => {
+            if (!abort.signal.aborted) publish({ status: "ready", workload, refreshState: "idle" })
+          },
+          (error: unknown) => {
+            if (abort.signal.aborted) return
+            const failure =
+              error instanceof ReviewSourceCommandError &&
+              (error.kind === "unauthorized" || error.kind === "forbidden")
+                ? error.kind
+                : undefined
+            publish(
+              !failure && snapshot.status === "ready"
+                ? { ...snapshot, refreshState: "stale" }
                 : { status: "unavailable" },
-          }))
-          if (accessFailure) callbacks.current?.(accessFailure)
-        },
+            )
+            if (failure) onAccessFailure?.(failure)
+          },
+        )
+        .finally(() => {
+          if (pending?.abort === abort) pending = undefined
+        })
+      pending = { abort, promise }
+      publish(
+        snapshot.status === "ready"
+          ? { ...snapshot, refreshState: snapshot.refreshState === "stale" ? "stale" : "updating" }
+          : loading,
       )
-      .finally(() => {
-        if (current === generation.current) activeRead.current = undefined
-      })
-    activeRead.current = { abort, promise }
-    return promise
-  }, [commands, scope, enabled])
-  useEffect(() => {
-    let active = true
-    if (enabled)
-      queueMicrotask(() => {
-        if (active) void retry()
-      })
-    return () => {
-      active = false
+      return promise
     }
-  }, [enabled, retry])
-  return {
-    model: result?.scope === scope ? result.state : { status: "loading" as const },
-    actions: { retry },
+
+    queueMicrotask(() => {
+      if (!read) void retry()
+    })
+    return {
+      retry,
+      unsubscribe() {
+        observing = false
+        read?.abort()
+        if (pending?.abort === read) pending = undefined
+      },
+    }
   }
+
+  return { getSnapshot, subscribe }
+}
+
+export function useReviewWorkloadController({ scope, commands, enabled = true, onAccessFailure }: Input) {
+  const [store] = useMemo(() => [createReviewWorkloadStore(commands), scope] as const, [commands, scope])
+  const onFailure = useRef(onAccessFailure)
+  useLayoutEffect(() => {
+    onFailure.current = onAccessFailure
+  }, [onAccessFailure])
+  const retryWorkload = useRef<() => Promise<void>>(undefined)
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!enabled) return () => undefined
+      const observation = store.subscribe(onChange, (failure) => onFailure.current?.(failure))
+      retryWorkload.current = observation.retry
+      return () => {
+        if (retryWorkload.current === observation.retry) retryWorkload.current = undefined
+        observation.unsubscribe()
+      }
+    },
+    [enabled, store],
+  )
+  const model = useSyncExternalStore(subscribe, store.getSnapshot, getServerSnapshot)
+  const retry = useCallback(() => retryWorkload.current?.() ?? Promise.resolve(), [])
+  return { model, actions: { retry } }
 }

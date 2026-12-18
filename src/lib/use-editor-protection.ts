@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useCallback } from "react"
 import type { EditorDepartureRequest } from "./editor-departure"
 
 export function useEditorProtection({
@@ -16,11 +16,14 @@ export function useEditorProtection({
   discard: () => void | Promise<void>
   register?: (request: EditorDepartureRequest | null) => void
 }) {
-  useEffect(() => {
-    if (!open) return
-    register?.((_continue, _cancel, intent) => {
-      if (intent === "access-loss" && dirty) return { draft, discard }
-    })
-    return () => register?.(null)
-  }, [open, dirty, draft, discard, register])
+  return useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (!dialog || !open) return
+      register?.((_continue, _cancel, intent) => {
+        if (intent === "access-loss" && dirty) return { draft, discard }
+      })
+      return () => register?.(null)
+    },
+    [open, dirty, draft, discard, register],
+  )
 }
