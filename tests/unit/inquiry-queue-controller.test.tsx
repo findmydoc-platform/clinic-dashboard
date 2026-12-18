@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react"
+import { act, render } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { useInquiryQueueController } from "@/features/clinic-dashboard/messages/hooks/useInquiryQueueController"
 import type { InquiryWorkspaceCommands } from "@/features/clinic-dashboard/messages/model/inquiry-status-commands"
@@ -13,6 +13,29 @@ import {
   inquiryQueueFixture,
   spamInquiryFixture,
 } from "@/features/clinic-dashboard/messages/testing/public"
+
+function renderInquiryWorkspace<Props extends object = Record<never, never>>(
+  useController: (props: Props) => ReturnType<typeof useInquiryQueueController>,
+  options?: { initialProps?: Props },
+) {
+  const result = { current: undefined as unknown as ReturnType<typeof useInquiryQueueController> }
+  function Workspace(props: Props) {
+    const controller = useController(props)
+    result.current = controller
+    return (
+      <div ref={controller.mountInquiryWorkspace}>
+        <section ref={controller.observeInquiryList} />
+        <div ref={controller.observeInquiryDetail} />
+      </div>
+    )
+  }
+  const view = render(<Workspace {...(options?.initialProps as Props)} />)
+  return {
+    result,
+    rerender: (props: Props) => view.rerender(<Workspace {...props} />),
+    unmount: view.unmount,
+  }
+}
 
 function detailFor(inquiryId: string): PatientInquiryDetail | undefined {
   return [
@@ -125,7 +148,7 @@ describe("Inquiry queue controller", () => {
         ok: true,
         value: { ...inquiryQueueFixture, inquiries: [summary("next", "2026-10-01")], nextCursor: undefined },
       })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -151,7 +174,7 @@ describe("Inquiry queue controller", () => {
       .fn<InquiryWorkspaceCommands["loadQueue"]>()
       .mockResolvedValue({ ok: true, value: inquiryQueueFixture })
     const commands = createCommands({ loadQueue })
-    const { rerender, unmount } = renderHook(
+    const { rerender, unmount } = renderInquiryWorkspace(
       ({ isActive }) =>
         useInquiryQueueController({
           clinicId: "clinic-1",
@@ -197,7 +220,7 @@ describe("Inquiry queue controller", () => {
             finishForeground = resolve
           }),
       )
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -234,7 +257,7 @@ describe("Inquiry queue controller", () => {
           finish = resolve
         }),
     )
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -276,7 +299,7 @@ describe("Inquiry queue controller", () => {
         ok: true,
         value: { ...inquiryQueueFixture, unchanged: true, unreadCount: 23 },
       })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -304,7 +327,7 @@ describe("Inquiry queue controller", () => {
           finish = resolve
         }),
     )
-    const { result, unmount } = renderHook(() =>
+    const { result, unmount } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -374,7 +397,7 @@ describe("Inquiry queue controller", () => {
           unreadCount: 7,
         },
       })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -414,7 +437,7 @@ describe("Inquiry queue controller", () => {
     const loadQueue = vi
       .fn<InquiryWorkspaceCommands["loadQueue"]>()
       .mockResolvedValue({ ok: false, error: { code: "service-unavailable" } })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -432,7 +455,7 @@ describe("Inquiry queue controller", () => {
   })
 
   it("does not select the first inquiry automatically", () => {
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands(),
@@ -447,7 +470,7 @@ describe("Inquiry queue controller", () => {
 
   it("loads an explicit inquiry and applies a handling-status change to that detail", async () => {
     const changeState = vi.fn(createCommands().changeState)
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ changeState }),
@@ -474,7 +497,7 @@ describe("Inquiry queue controller", () => {
   })
 
   it("projects render-ready same-origin attachment links for the selected timeline", async () => {
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands(),
@@ -498,7 +521,7 @@ describe("Inquiry queue controller", () => {
   })
 
   it("purges a foreign deep-link selection without breaking the queue", async () => {
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands(),
@@ -586,7 +609,7 @@ describe("Inquiry queue controller", () => {
       }
       return { ok: true, value: initialSnapshot }
     }
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -666,7 +689,7 @@ describe("Inquiry queue controller", () => {
         },
       }
     }
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -728,7 +751,7 @@ describe("Inquiry queue controller", () => {
         },
       }
     })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -764,7 +787,7 @@ describe("Inquiry queue controller", () => {
         error: { code },
         ok: false,
       })
-      const { result } = renderHook(() =>
+      const { result } = renderInquiryWorkspace(() =>
         useInquiryQueueController({
           clinicId: "clinic-1",
           commands: createCommands({ changeReadPosition, loadDetail }),
@@ -812,7 +835,7 @@ describe("Inquiry queue controller", () => {
         },
       })
       const discardAttachmentDraft = vi.fn(createCommands().discardAttachmentDraft)
-      const { result } = renderHook(() =>
+      const { result } = renderInquiryWorkspace(() =>
         useInquiryQueueController({
           clinicId: "clinic-1",
           commands: createCommands({ createAttachmentDraft, discardAttachmentDraft }),
@@ -844,7 +867,7 @@ describe("Inquiry queue controller", () => {
     "discards a ready attachment after a confirmed successful %s action",
     async (action) => {
       const discardAttachmentDraft = vi.fn(createCommands().discardAttachmentDraft)
-      const { result } = renderHook(() =>
+      const { result } = renderInquiryWorkspace(() =>
         useInquiryQueueController({
           clinicId: "clinic-1",
           commands: createCommands({ discardAttachmentDraft }),
@@ -889,7 +912,7 @@ describe("Inquiry queue controller", () => {
           resolveAttachmentDraft = resolve
         })
       const discardAttachmentDraft = vi.fn(createCommands().discardAttachmentDraft)
-      const { result } = renderHook(() =>
+      const { result } = renderInquiryWorkspace(() =>
         useInquiryQueueController({
           clinicId: "clinic-1",
           commands: createCommands({ createAttachmentDraft, discardAttachmentDraft }),
@@ -944,7 +967,7 @@ describe("Inquiry queue controller", () => {
       error: { code: "access-denied" },
       ok: false,
     })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -986,7 +1009,7 @@ describe("Inquiry queue controller", () => {
         }),
     )
     const discardAttachmentDraft = vi.fn(createCommands().discardAttachmentDraft)
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ createAttachmentDraft, discardAttachmentDraft }),
@@ -1045,7 +1068,7 @@ describe("Inquiry queue controller", () => {
           }),
       )
       const discardAttachmentDraft = vi.fn(createCommands().discardAttachmentDraft)
-      const { result, unmount } = renderHook(() =>
+      const { result, unmount } = renderInquiryWorkspace(() =>
         useInquiryQueueController({
           clinicId: "clinic-1",
           commands: createCommands({ createAttachmentDraft, discardAttachmentDraft }),
@@ -1106,7 +1129,7 @@ describe("Inquiry queue controller", () => {
       error: { code: "conflict", current },
       ok: false,
     })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ sendExternalMessage }),
@@ -1137,7 +1160,7 @@ describe("Inquiry queue controller", () => {
 
   it("uses the authoritative global unread count and updates it after a personal read", async () => {
     const snapshot = { ...inquiryQueueFixture, unreadCount: 20 }
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({ clinicId: "clinic-1", commands: createCommands(), snapshot }),
     )
 
@@ -1153,7 +1176,7 @@ describe("Inquiry queue controller", () => {
       ok: true,
       value: { ...inquiryQueueFixture, unreadCount: 41 },
     })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -1173,7 +1196,7 @@ describe("Inquiry queue controller", () => {
     const loadDetail: InquiryWorkspaceCommands["loadDetail"] = ({ inquiryId }) =>
       new Promise<DetailResult>((resolve) => resolvers.set(inquiryId, resolve))
     const changeReadPosition = vi.fn(createCommands().changeReadPosition)
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ changeReadPosition, loadDetail }),
@@ -1219,7 +1242,7 @@ describe("Inquiry queue controller", () => {
 
   it("marks read only after the selected inquiry is projected in the active visible workspace", async () => {
     const changeReadPosition = vi.fn(createCommands().changeReadPosition)
-    const { rerender, result } = renderHook(
+    const { rerender, result } = renderInquiryWorkspace(
       ({ isActive }) =>
         useInquiryQueueController({
           clinicId: "clinic-1",
@@ -1249,7 +1272,7 @@ describe("Inquiry queue controller", () => {
     const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, "visibilityState")
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" })
     const changeReadPosition = vi.fn(createCommands().changeReadPosition)
-    const { result, unmount } = renderHook(() =>
+    const { result, unmount } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ changeReadPosition }),
@@ -1309,7 +1332,7 @@ describe("Inquiry queue controller", () => {
         value: { changeCursor: polled.changeCursor, inquiry: polled, unchanged: false },
       })
     const changeReadPosition = vi.fn(createCommands().changeReadPosition)
-    const { result, unmount } = renderHook(() =>
+    const { result, unmount } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ changeReadPosition, loadDetail }),
@@ -1344,7 +1367,7 @@ describe("Inquiry queue controller", () => {
       error: { code: "service-unavailable" },
       ok: false,
     })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ changeReadPosition }),
@@ -1367,7 +1390,7 @@ describe("Inquiry queue controller", () => {
       error: { code: "unauthorized" },
       ok: false,
     })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -1395,7 +1418,7 @@ describe("Inquiry queue controller", () => {
       error: { code: "reauthentication-required" },
       ok: false,
     }))
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ revealContact }),
@@ -1423,7 +1446,7 @@ describe("Inquiry queue controller", () => {
       .fn<InquiryWorkspaceCommands["sendExternalMessage"]>()
       .mockResolvedValueOnce({ error: { code: "service-unavailable" }, ok: false })
       .mockResolvedValueOnce({ ok: true, value: { inquiry: inquiryDetailFixtures.open } })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ sendExternalMessage }),
@@ -1461,7 +1484,7 @@ describe("Inquiry queue controller", () => {
           status: "ready",
         },
       })
-    const { result } = renderHook(() =>
+    const { result } = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ createAttachmentDraft }),
@@ -1511,7 +1534,7 @@ describe("Inquiry queue controller", () => {
         phase === "discard"
           ? { error: { code: "access-denied" }, ok: false }
           : { ok: true, value: { discarded: true } }
-      const { result } = renderHook(() =>
+      const { result } = renderInquiryWorkspace(() =>
         useInquiryQueueController({
           clinicId: "clinic-1",
           commands: createCommands({ createAttachmentDraft, discardAttachmentDraft }),
@@ -1543,7 +1566,7 @@ it("protects actual reply and attachment work before source access loss and clea
   const discardAttachmentDraft = vi
     .fn<InquiryWorkspaceCommands["discardAttachmentDraft"]>()
     .mockResolvedValue({ ok: true, value: { discarded: true } })
-  const { result } = renderHook(() =>
+  const { result } = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       snapshot: inquiryQueueFixture,
@@ -1590,7 +1613,7 @@ it("retains an actual pending file privately and cleans a late original-clinic u
       resolveUpload = resolve
     })
   const discardAttachmentDraft = vi.fn(createCommands().discardAttachmentDraft)
-  const hook = renderHook(() =>
+  const hook = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "original-clinic",
       commands: createCommands({ createAttachmentDraft, discardAttachmentDraft }),
@@ -1635,7 +1658,7 @@ describe("inquiry filter intent", () => {
   it("uses the server snapshot without a foreground request after mount", async () => {
     vi.useFakeTimers()
     const loadQueue = vi.fn(createCommands().loadQueue)
-    const hook = renderHook(() =>
+    const hook = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -1657,7 +1680,7 @@ describe("inquiry filter intent", () => {
 
 it("starts primary filters promptly while retaining the last successful results", async () => {
   const loadQueue = vi.fn<InquiryWorkspaceCommands["loadQueue"]>(() => new Promise(() => {}))
-  const { result } = renderHook(() =>
+  const { result } = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       commands: createCommands({ loadQueue }),
@@ -1689,7 +1712,7 @@ it.each(["changed-cursor", inquiryQueueFixture.changeCursor])(
   async (changeCursor) => {
     vi.useFakeTimers()
     const { loadQueue, requests } = delayedQueue()
-    const hook = renderHook(() =>
+    const hook = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -1746,7 +1769,7 @@ it.each(["changed-cursor", inquiryQueueFixture.changeCursor])(
 it.each(["success", "failure"])("ignores late search A %s after search B completes", async (outcome) => {
   vi.useFakeTimers()
   const { loadQueue, requests } = delayedQueue()
-  const hook = renderHook(() =>
+  const hook = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       commands: createCommands({ loadQueue }),
@@ -1785,7 +1808,7 @@ it.each(["result", "rejection"])(
   "retains selected work after %s failure and retries the current filter without cursors",
   async (failure) => {
     const { loadQueue, requests } = delayedQueue()
-    const hook = renderHook(() =>
+    const hook = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({ loadQueue }),
@@ -1837,7 +1860,7 @@ it.each(["result", "rejection"])(
 
 it.each(["page", "refresh"])("rejects an obsolete %s after a filter change", async (operation) => {
   const { loadQueue, requests } = delayedQueue()
-  const hook = renderHook(() =>
+  const hook = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       commands: createCommands({ loadQueue }),
@@ -1874,7 +1897,7 @@ it.each(["page", "refresh"])("rejects an obsolete %s after a filter change", asy
 it("supersedes a debounced search with an immediate handling filter without duplicate requests", async () => {
   vi.useFakeTimers()
   const { loadQueue, requests } = delayedQueue()
-  const hook = renderHook(() =>
+  const hook = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       commands: createCommands({ loadQueue }),
@@ -1908,7 +1931,7 @@ it("supersedes a debounced search with an immediate handling filter without dupl
 
 it("refreshes selected detail after a failed filter without reusing the previous result cursor", async () => {
   const { loadQueue, requests } = delayedQueue()
-  const hook = renderHook(() =>
+  const hook = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       commands: createCommands({ loadQueue }),
@@ -1937,7 +1960,7 @@ it("refreshes selected detail after a failed filter without reusing the previous
 it("refreshes the current closed results and cursor after an older open inquiry mutation finishes", async () => {
   let finishNote!: (value: Awaited<ReturnType<InquiryWorkspaceCommands["addInternalNote"]>>) => void
   const { loadQueue, requests } = delayedQueue()
-  const hook = renderHook(() =>
+  const hook = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       commands: createCommands({
@@ -1997,7 +2020,7 @@ it("refreshes the current closed results and cursor after an older open inquiry 
 it("keeps a successful server search match absent from the queue preview visible", async () => {
   vi.useFakeTimers()
   const { loadQueue, requests } = delayedQueue()
-  const hook = renderHook(() =>
+  const hook = renderInquiryWorkspace(() =>
     useInquiryQueueController({
       clinicId: "clinic-1",
       commands: createCommands({ loadQueue }),
@@ -2040,7 +2063,7 @@ it.each(["debounce", "request"])(
     vi.useFakeTimers()
     let finishNote!: (value: Awaited<ReturnType<InquiryWorkspaceCommands["addInternalNote"]>>) => void
     const { loadQueue, requests } = delayedQueue()
-    const hook = renderHook(() =>
+    const hook = renderInquiryWorkspace(() =>
       useInquiryQueueController({
         clinicId: "clinic-1",
         commands: createCommands({
@@ -2112,7 +2135,7 @@ it.each(["unmount", "clinic", "session", "access"])(
           finishNote = resolve
         }),
     })
-    const hook = renderHook(
+    const hook = renderInquiryWorkspace(
       ({ clinicId }) => useInquiryQueueController({ clinicId, commands, snapshot: inquiryQueueFixture }),
       { initialProps: { clinicId: "clinic-1" } },
     )

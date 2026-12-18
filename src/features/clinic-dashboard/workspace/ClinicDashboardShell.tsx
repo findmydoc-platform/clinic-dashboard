@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useRef, useState, type ReactNode, type RefCallback } from "react"
 import { Headphones, Menu } from "lucide-react"
 import { BrandMark } from "@/components/brand/BrandMark"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,8 @@ type ClinicDashboardShellProps = Readonly<{
   items: readonly ClinicDashboardNavigationItem[]
   inquiryUnreadCount?: number
   notificationCenter?: ReactNode
+  workspaceRef?: RefCallback<HTMLDivElement>
+  onVisibleSection?: (section: ClinicDashboardSection) => void
   onSectionSelect: (section: ClinicDashboardSection) => void
   onSupportRequest?: () => void
 }>
@@ -63,17 +65,36 @@ export function ClinicDashboardShell({
   inquiryUnreadCount = 0,
   notificationCenter,
   onSectionSelect,
+  onVisibleSection,
   onSupportRequest,
+  workspaceRef,
 }: ClinicDashboardShellProps) {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
   const navigationTriggerRef = useRef<HTMLButtonElement>(null)
+  const scrollToSectionStart = useCallback(
+    (main: HTMLElement | null) => {
+      if (!main || main.dataset.section !== activeSection) return
+      window.scrollTo({ left: 0, top: 0 })
+      onVisibleSection?.(activeSection)
+    },
+    [activeSection, onVisibleSection],
+  )
   const supportRequestFrameRef = useRef<number | null>(null)
 
-  useEffect(
-    () => () => {
-      if (supportRequestFrameRef.current !== null) cancelAnimationFrame(supportRequestFrameRef.current)
+  const cancelSupportFocusOnDetach = useCallback(
+    (shell: HTMLDivElement | null) => {
+      if (!shell) return
+      const detachWorkspace: unknown = workspaceRef?.(shell)
+      return () => {
+        if (typeof detachWorkspace === "function") detachWorkspace()
+        else workspaceRef?.(null)
+        if (supportRequestFrameRef.current !== null) {
+          cancelAnimationFrame(supportRequestFrameRef.current)
+          supportRequestFrameRef.current = null
+        }
+      }
     },
-    [],
+    [workspaceRef],
   )
 
   const selectSection = (section: ClinicDashboardSection) => {
@@ -91,7 +112,11 @@ export function ClinicDashboardShell({
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--canvas)] text-[var(--foreground)]" data-clinic-dashboard-root>
+    <div
+      className="min-h-dvh bg-[var(--canvas)] text-[var(--foreground)]"
+      data-clinic-dashboard-root
+      ref={cancelSupportFocusOnDetach}
+    >
       <a
         className="fixed top-3 left-3 z-[100] -translate-y-24 rounded-md bg-[var(--background)] px-4 py-2 font-bold text-[var(--secondary)] shadow-lg transition-transform focus:translate-y-0 focus:ring-2 focus:ring-[var(--ring)] focus:outline-none"
         href="#clinic-dashboard-main"
@@ -192,6 +217,8 @@ export function ClinicDashboardShell({
               : "mx-auto max-w-[1440px] p-4 sm:p-6 lg:px-8 lg:py-7",
           )}
           id="clinic-dashboard-main"
+          data-section={activeSection}
+          ref={scrollToSectionStart}
           tabIndex={-1}
         >
           {children}

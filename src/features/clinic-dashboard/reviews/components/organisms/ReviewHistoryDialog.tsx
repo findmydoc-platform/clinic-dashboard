@@ -1,5 +1,6 @@
 "use client"
 
+import { useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Modal } from "@/components/ui/modal"
 import {
@@ -43,16 +44,30 @@ export function ReviewHistoryDialog({
   dialog,
   onClose,
   onLoadOlder,
+  onNavigationRequestChange,
 }: Readonly<{
   dialog: HistoryDialog
   onClose: () => void
   onLoadOlder: () => void
+  onNavigationRequestChange?: (request: ((continuation: () => void) => void) | null) => void
 }>) {
+  const registerHistoryDeparture = useCallback(
+    (surface: HTMLDialogElement | null) => {
+      if (!surface) return
+      onNavigationRequestChange?.((continuation) => {
+        onClose()
+        continuation()
+      })
+      return () => onNavigationRequestChange?.(null)
+    },
+    [onClose, onNavigationRequestChange],
+  )
   const history = dialog.history
   const currentResponse = history?.response[0]
   const currentResponseBody = currentResponse?.pendingBody ?? currentResponse?.publishedBody
   return (
     <Modal
+      dialogRef={registerHistoryDeparture}
       description="Publication, clinic response, and appeal changes are shown independently."
       footer={
         <div className="flex flex-wrap justify-end gap-2">

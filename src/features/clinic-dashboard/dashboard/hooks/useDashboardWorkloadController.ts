@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState, useSyncExternalStore } from "react"
 import type { InquiryOpenInventoryCommands } from "@/features/clinic-dashboard/messages/public"
 import {
   useReviewWorkloadController,
@@ -18,6 +18,14 @@ const browserRefreshClock: DashboardOverviewRefreshClock = {
     return () => window.clearInterval(interval)
   },
 }
+
+function subscribeToVisibility(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange)
+  return () => document.removeEventListener("visibilitychange", onChange)
+}
+
+const documentIsVisible = () => document.visibilityState !== "hidden"
+const serverDocumentIsVisible = () => true
 
 type Input = Readonly<{
   scope: string
@@ -38,8 +46,10 @@ export function useDashboardWorkloadController({
   onSessionLost,
   onAccessLost,
 }: Input) {
-  const [isDocumentVisible, setDocumentVisible] = useState(
-    () => typeof document === "undefined" || document.visibilityState !== "hidden",
+  const isDocumentVisible = useSyncExternalStore(
+    subscribeToVisibility,
+    documentIsVisible,
+    serverDocumentIsVisible,
   )
   const [protectedScope, setProtectedScope] = useState<string>()
   const sessionLost = useCallback(() => {
@@ -74,26 +84,25 @@ export function useDashboardWorkloadController({
   })
   const refreshInquiries = inquiries.refresh
   const refreshReviews = reviews.actions.retry
-  useEffect(() => {
-    const visibility = () => setDocumentVisible(document.visibilityState !== "hidden")
-    document.addEventListener("visibilitychange", visibility)
-    return () => document.removeEventListener("visibilitychange", visibility)
-  }, [])
-  useEffect(() => {
-    if (!enabled) return
-    const refresh = () => {
-      if (document.visibilityState === "hidden") return
-      void refreshInquiries()
-      void refreshReviews()
-    }
-    const stopClock = refreshClock.schedule(refresh, 60_000)
-    window.addEventListener("focus", refresh)
-    return () => {
-      stopClock()
-      window.removeEventListener("focus", refresh)
-    }
-  }, [enabled, refreshInquiries, refreshReviews, refreshClock])
+  const watchOverview = useCallback(
+    (overview: HTMLDivElement | null) => {
+      if (!overview || !enabled) return
+      const refresh = () => {
+        if (document.visibilityState === "hidden") return
+        void refreshInquiries()
+        void refreshReviews()
+      }
+      const stopClock = refreshClock.schedule(refresh, 60_000)
+      window.addEventListener("focus", refresh)
+      return () => {
+        stopClock()
+        window.removeEventListener("focus", refresh)
+      }
+    },
+    [enabled, refreshInquiries, refreshReviews, refreshClock],
+  )
   return {
+    watchOverview,
     inquiries: isProtectedScope ? { ...inquiries, state: { status: "unavailable" as const } } : inquiries,
     reviews: isProtectedScope ? { ...reviews, model: { status: "unavailable" as const } } : reviews,
   }

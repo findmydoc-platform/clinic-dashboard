@@ -4,7 +4,7 @@ import type { ReviewWorkloadState } from "@/features/clinic-dashboard/reviews/pu
 import { PageHeading } from "@/components/ui/page-heading"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { useId } from "react"
+import { useId, type Ref } from "react"
 import {
   OperationalWorkloadCard,
   type OperationalWorkloadCardState,
@@ -27,6 +27,7 @@ type DashboardOverviewScreenProps = Readonly<{
   onReviewWorkloadOpen?: () => void
   onReviewWorkloadRetry?: () => void
   model: DashboardOverviewModel
+  overviewRef?: Ref<HTMLDivElement>
   onMetricSelect: (id: DashboardJourneyStageId) => void
   onProfileTaskOpen: (task: DashboardProfileTask) => void
   onProfileProgressRetry: () => void
@@ -36,6 +37,7 @@ type DashboardOverviewScreenProps = Readonly<{
 
 export function DashboardOverviewScreen({
   model,
+  overviewRef,
   inquiryInventory = { status: "unavailable" },
   onInquiriesOpen = () => undefined,
   onInquiryInventoryRetry = () => undefined,
@@ -50,7 +52,7 @@ export function DashboardOverviewScreen({
 }: DashboardOverviewScreenProps) {
   const panelId = useId()
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={overviewRef}>
       <PageHeading>Dashboard</PageHeading>
       <section aria-label="Dashboard metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {model.metrics

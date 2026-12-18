@@ -1,7 +1,7 @@
 "use client"
 
 import type { EditorDepartureIntent } from "@/lib/editor-departure"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import type { ClinicProfileManagementAccess } from "../model/clinic-profile-management"
 import {
   clinicGalleryHasChanges,
@@ -72,12 +72,6 @@ export function useClinicGalleryController({
   onSaved?: (snapshot: ClinicGallerySnapshot) => void
 }>) {
   const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
   const [snapshot, setSnapshot] = useState(initialSnapshot)
   const initialSnapshotIdentity = clinicGallerySnapshotIdentity(initialSnapshot)
   const [receivedInitialSnapshotIdentity, setReceivedInitialSnapshotIdentity] =
@@ -102,15 +96,16 @@ export function useClinicGalleryController({
   const [uploadReviewTotal, setUploadReviewTotal] = useState(0)
   const uploadBatchActiveRef = useRef(false)
   const itemsRef = useRef(items)
+  const [pendingExternalNavigation, setPendingExternalNavigation] = useState(false)
   const pendingNavigationRef = useRef<(() => void) | undefined>(undefined)
   const pendingNavigationCancelRef = useRef<(() => void) | undefined>(undefined)
   const cancelPendingNavigation = useCallback(() => {
     const cancelled = pendingNavigationCancelRef.current
     pendingNavigationCancelRef.current = undefined
     pendingNavigationRef.current = undefined
+    setPendingExternalNavigation(false)
     cancelled?.()
   }, [])
-  useEffect(() => cancelPendingNavigation, [cancelPendingNavigation])
   const removedRef = useRef(removed)
 
   const hasGalleryChanges = snapshot ? clinicGalleryHasChanges(snapshot, items) : false
@@ -166,27 +161,30 @@ export function useClinicGalleryController({
     }
   }
 
-  useEffect(() => {
-    itemsRef.current = items
-  }, [items])
-
-  useEffect(() => {
-    removedRef.current = removed
-  }, [removed])
-
-  useEffect(() => {
-    if (!isDirty && operation !== "uploading") return
-    const preventUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-    window.addEventListener("beforeunload", preventUnload)
-    return () => window.removeEventListener("beforeunload", preventUnload)
-  }, [isDirty, operation])
+  const attachGalleryWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (!workspace) return
+      mounted.current = true
+      itemsRef.current = items
+      removedRef.current = removed
+      const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault()
+      const protect = isDirty || operation === "uploading"
+      if (protect) window.addEventListener("beforeunload", warnBeforeUnload)
+      return () => {
+        if (protect) window.removeEventListener("beforeunload", warnBeforeUnload)
+        mounted.current = false
+        void Promise.resolve().then(() => {
+          if (!mounted.current) cancelPendingNavigation()
+        })
+      }
+    },
+    [items, removed, isDirty, operation, cancelPendingNavigation],
+  )
 
   const continuePendingNavigation = useCallback(() => {
     const continuation = pendingNavigationRef.current
     pendingNavigationRef.current = undefined
+    setPendingExternalNavigation(false)
     pendingNavigationCancelRef.current = undefined
     continuation?.()
   }, [])
@@ -317,6 +315,7 @@ export function useClinicGalleryController({
         return
       }
       pendingNavigationRef.current = continuation
+      setPendingExternalNavigation(true)
       pendingNavigationCancelRef.current = onCancel
       if (isDirty) {
         setConfirmation("leave")
@@ -720,6 +719,7 @@ export function useClinicGalleryController({
   )
 
   return {
+    attachGalleryWorkspace,
     actions: {
       closeWithoutSaving,
       completeUploadReview: () => advanceUploadReview(true),
@@ -756,7 +756,7 @@ export function useClinicGalleryController({
         messageTone,
         open,
         operation,
-        pendingExternalNavigation: Boolean(pendingNavigationRef.current),
+        pendingExternalNavigation,
         removed,
         selected,
         snapshot,
@@ -783,6 +783,7 @@ export function useClinicGalleryController({
         messageTone,
         open,
         operation,
+        pendingExternalNavigation,
         removed,
         selected,
         snapshot,

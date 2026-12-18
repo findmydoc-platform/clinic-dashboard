@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useRef } from "react"
+import { useCallback } from "react"
 import { CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
@@ -15,13 +15,17 @@ type SupportRequestDialogProps = Readonly<{
   send: SupportCommand
 }>
 export function SupportRequestDialog({ onOpenChange, open, send }: SupportRequestDialogProps) {
-  const { actions, model, refs } = useSupportRequestController(send)
+  const { actions, guardSubmission, model, refs } = useSupportRequestController(send)
   const { errors, isSubmitting, request, result } = model
-  const doneRef = useRef<HTMLButtonElement>(null)
   const accepted = result?.status === "accepted"
-  useEffect(() => {
-    if (accepted && open) doneRef.current?.focus()
-  }, [accepted, open])
+  const focusDoneButton = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button || !open) return
+      const frame = requestAnimationFrame(() => button.focus())
+      return () => cancelAnimationFrame(frame)
+    },
+    [open],
+  )
   const close = () => {
     if (!isSubmitting) actions.reset()
     onOpenChange(false)
@@ -37,7 +41,7 @@ export function SupportRequestDialog({ onOpenChange, open, send }: SupportReques
       panelClassName="max-w-3xl"
       footer={
         accepted ? (
-          <Button onClick={close} ref={doneRef}>
+          <Button onClick={close} ref={focusDoneButton}>
             Done
           </Button>
         ) : (
@@ -68,7 +72,7 @@ export function SupportRequestDialog({ onOpenChange, open, send }: SupportReques
           </div>
         </div>
       ) : (
-        <section aria-labelledby="support-form-heading">
+        <section aria-labelledby="support-form-heading" ref={guardSubmission}>
           <h3 className="font-bold text-[var(--secondary)]" id="support-form-heading">
             Support request
           </h3>

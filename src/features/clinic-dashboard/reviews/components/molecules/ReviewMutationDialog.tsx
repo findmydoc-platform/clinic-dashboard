@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Modal } from "@/components/ui/modal"
 import { RatingStars } from "@/components/ui/rating-stars"
@@ -74,17 +74,21 @@ export function ReviewMutationDialog({
     },
     [cancelNavigation, draft, isDirty, onClose],
   )
-  useEffect(() => {
-    onNavigationRequestChange?.(requestNavigation)
-    return () => onNavigationRequestChange?.(null)
-  }, [onNavigationRequestChange, requestNavigation])
-  useEffect(
-    () => () => {
+  const registerReviewDeparture = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      if (!dialog) return
+      onNavigationRequestChange?.(requestNavigation)
+      return () => onNavigationRequestChange?.(null)
+    },
+    [onNavigationRequestChange, requestNavigation],
+  )
+  const cancelDepartureWhenEditorCloses = useCallback((editor: HTMLDivElement | null) => {
+    if (!editor) return
+    return () => {
       pendingNavigation.current?.onCancel?.()
       pendingNavigation.current = null
-    },
-    [],
-  )
+    }
+  }, [])
   const requestClose = () => {
     if (isSavingRef.current) return
     requestNavigation(() => {})
@@ -110,6 +114,7 @@ export function ReviewMutationDialog({
   return (
     <>
       <Modal
+        dialogRef={registerReviewDeparture}
         description={description}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
@@ -127,7 +132,7 @@ export function ReviewMutationDialog({
         open
         title={title}
       >
-        <div className="grid gap-5">
+        <div ref={cancelDepartureWhenEditorCloses} className="grid gap-5">
           <article className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong>{review.author}</strong>

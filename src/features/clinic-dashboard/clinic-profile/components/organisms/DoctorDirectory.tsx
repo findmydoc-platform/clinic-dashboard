@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useRef, useState, type ReactNode } from "react"
 import { Pencil, UserPlus } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -44,24 +44,26 @@ export function DoctorDirectory({
   onNavigationRequestChange,
 }: DoctorDirectoryProps) {
   const generation = useRef(0)
-  useEffect(() => {
-    const token = generation.current + 1
-    generation.current = token
-    return () => {
-      generation.current = token + 1
-    }
-  }, [commands])
+  const activeCommands = useRef<DoctorProfileCommands | undefined>(undefined)
+  const attachDirectory = useCallback(
+    (directory: HTMLElement | null) => {
+      if (!directory) return
+      const token = generation.current + 1
+      activeCommands.current = commands
+      generation.current = token
+      return () => {
+        activeCommands.current = undefined
+        generation.current = token + 1
+      }
+    },
+    [commands],
+  )
   const [doctors, setDoctors] = useState(() => sortDoctors(snapshot.doctors))
   const [selectedDoctor, setSelectedDoctor] = useState<DoctorProfile>()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogSession, setDialogSession] = useState(0)
   const [statusMessage, setStatusMessage] = useState("")
   const isReady = snapshot.status === "ready"
-
-  useEffect(() => {
-    onEditorPresenceChange?.(dialogOpen && isReady)
-    return () => onEditorPresenceChange?.(false)
-  }, [dialogOpen, isReady, onEditorPresenceChange])
 
   const openDoctor = (doctor?: DoctorProfile) => {
     if (!canManage || !isReady) return
@@ -73,7 +75,8 @@ export function DoctorDirectory({
   const saveDoctor = async (draft: DoctorProfileDraft, persistedDoctor?: DoctorProfile) => {
     const current = generation.current
     const result = await saveDoctorProfileDraft(commands, draft, persistedDoctor)
-    if (current !== generation.current) throw new Error("The doctor editor context changed.")
+    if (current !== generation.current || activeCommands.current !== commands)
+      throw new Error("The doctor editor context changed.")
     if (result.doctor) {
       const nextDoctors = sortDoctors([
         ...doctors.filter(({ id }) => id !== result.doctor?.id),
@@ -96,7 +99,7 @@ export function DoctorDirectory({
 
   return (
     <>
-      <Card aria-labelledby="doctor-directory-heading">
+      <Card aria-labelledby="doctor-directory-heading" ref={attachDirectory}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-5">
           <div>
             <h2 className="text-xl font-bold text-[var(--secondary)]" id="doctor-directory-heading">
@@ -198,6 +201,7 @@ export function DoctorDirectory({
           key={dialogSession}
           medicalSpecialties={snapshot.medicalSpecialties}
           onOpenChange={setDialogOpen}
+          onEditorPresenceChange={onEditorPresenceChange}
           onNavigationRequestChange={onNavigationRequestChange}
           onSave={saveDoctor}
           open

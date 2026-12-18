@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import {
-  useEffect,
+  useCallback,
   useRef,
   useState,
   type ChangeEvent,
@@ -37,7 +37,7 @@ import type { useClinicGalleryController } from "../../hooks/useClinicGalleryCon
 import type { ClinicGalleryMedia } from "../../model/clinic-gallery"
 
 type ClinicGalleryManagerDialogProps = Readonly<{
-  controller: ReturnType<typeof useClinicGalleryController>
+  controller: Pick<ReturnType<typeof useClinicGalleryController>, "actions" | "model">
 }>
 
 type PointerReorderSession = {
@@ -143,8 +143,7 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const selectedActionsRef = useRef<HTMLButtonElement>(null)
   const focusAfterRemovalRef = useRef(false)
   const openerRef = useRef<HTMLElement | null>(null)
-  const wasOpenRef = useRef(false)
-  const knownItemIdsRef = useRef(new Set<string>())
+  const knownItemIdsRef = useRef<Set<string> | undefined>(undefined)
   const busy = model.operation !== "idle"
   const selectedIndex = model.selected ? model.items.findIndex((item) => item.id === model.selected?.id) : -1
   const publishedRemovals = model.removed.filter((entry) => entry.item.status === "published")
@@ -154,48 +153,76 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const missingAltCount = model.items.filter((item) => !item.alt.trim()).length
   const saveDisabled = busy || model.conflict || !model.isDirty || missingAltCount > 0
 
-  useEffect(() => {
-    if (model.open && !wasOpenRef.current) {
+  const stopPointerAutoScroll = useCallback(() => {
+    if (autoScrollFrameRef.current === undefined) return
+    cancelAnimationFrame(autoScrollFrameRef.current)
+    autoScrollFrameRef.current = undefined
+  }, [])
+  const clearPointerReorder = useCallback(() => {
+    const session = pointerReorderRef.current
+    pointerReorderRef.current = undefined
+    pointerListenerCleanupRef.current?.()
+    pointerListenerCleanupRef.current = undefined
+    stopPointerAutoScroll()
+    if (session?.handle.hasPointerCapture(session.pointerId)) {
+      session.handle.releasePointerCapture(session.pointerId)
+    }
+    if (session) setDraggedId(undefined)
+  }, [stopPointerAutoScroll])
+  const trackGalleryFocus = useCallback(
+    (heading: HTMLHeadingElement | null) => {
+      headingRef.current = heading
+      if (!heading) return
       openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      knownItemIdsRef.current = new Set(model.items.map((item) => item.id))
-      requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }))
-    }
-    if (!model.open && wasOpenRef.current) {
-      openerRef.current?.focus()
-      knownItemIdsRef.current = new Set()
-    }
-    wasOpenRef.current = model.open
-  }, [model.items, model.open])
-
-  useEffect(() => {
-    if (!focusAfterRemovalRef.current || !model.open) return
-    focusAfterRemovalRef.current = false
-    const frame = requestAnimationFrame(() => {
-      if (model.selected) selectedActionsRef.current?.focus({ preventScroll: true })
-      else headingRef.current?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [model.open, model.selected])
-
-  useEffect(() => {
-    if (!model.open) return
-    const additions = model.items.filter(
-      (item) => item.status === "draft" && !knownItemIdsRef.current.has(item.id),
-    )
-    if (additions.length > 0) {
-      toast.success(`${additions.length} image${additions.length === 1 ? "" : "s"} uploaded.`)
-    }
-    for (const item of model.items) knownItemIdsRef.current.add(item.id)
-  }, [model.items, model.open])
-
-  useEffect(
-    () => () => {
-      pointerListenerCleanupRef.current?.()
-      if (autoScrollFrameRef.current !== undefined) {
-        cancelAnimationFrame(autoScrollFrameRef.current)
+      const frame = requestAnimationFrame(() => heading.focus({ preventScroll: true }))
+      return () => {
+        headingRef.current = null
+        cancelAnimationFrame(frame)
+        clearPointerReorder()
+        queueMicrotask(() => {
+          if (headingRef.current) return
+          openerRef.current?.focus()
+          knownItemIdsRef.current = undefined
+        })
       }
     },
-    [],
+    [clearPointerReorder],
+  )
+  const announceGalleryUpdates = useCallback(
+    (gallery: HTMLElement | null) => {
+      if (!gallery) return
+      const previous = knownItemIdsRef.current
+      if (!previous) {
+        knownItemIdsRef.current = new Set(model.items.map((item) => item.id))
+        return
+      }
+      const additions = model.items.filter((item) => item.status === "draft" && !previous.has(item.id))
+      for (const item of model.items) previous.add(item.id)
+      if (additions.length > 0)
+        toast.success(`${additions.length} image${additions.length === 1 ? "" : "s"} uploaded.`)
+    },
+    [model.items],
+  )
+  const focusAfterRemoval = useCallback(
+    (gallery: HTMLElement | null) => {
+      if (!gallery || !focusAfterRemovalRef.current) return
+      const frame = requestAnimationFrame(() => {
+        if (!focusAfterRemovalRef.current) return
+        focusAfterRemovalRef.current = false
+        if (model.selected) selectedActionsRef.current?.focus({ preventScroll: true })
+        else headingRef.current?.focus({ preventScroll: true })
+      })
+      return () => cancelAnimationFrame(frame)
+    },
+    [model.selected],
+  )
+
+  const attachGalleryRegion = useCallback(
+    (gallery: HTMLElement | null) => {
+      announceGalleryUpdates(gallery)
+      return focusAfterRemoval(gallery)
+    },
+    [announceGalleryUpdates, focusAfterRemoval],
   )
 
   const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
@@ -217,12 +244,6 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
 
   const selectItem = (itemId: string) => {
     actions.select(itemId)
-  }
-
-  const stopPointerAutoScroll = () => {
-    if (autoScrollFrameRef.current === undefined) return
-    cancelAnimationFrame(autoScrollFrameRef.current)
-    autoScrollFrameRef.current = undefined
   }
 
   const reorderPointerAt = (clientX: number) => {
@@ -327,13 +348,7 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const finishPointerReorder = (event: PointerEvent, cancelled: boolean) => {
     const session = pointerReorderRef.current
     if (!session || session.pointerId !== event.pointerId) return
-    pointerReorderRef.current = undefined
-    pointerListenerCleanupRef.current?.()
-    pointerListenerCleanupRef.current = undefined
-    stopPointerAutoScroll()
-    if (session.handle.hasPointerCapture(event.pointerId)) {
-      session.handle.releasePointerCapture(event.pointerId)
-    }
+    clearPointerReorder()
     if (session.dragging) {
       event.preventDefault()
       const positionChanged = session.targetIndex !== session.initialIndex
@@ -344,7 +359,6 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
           : "",
       )
     }
-    setDraggedId(undefined)
   }
 
   const reorderWithKeyboard = (event: KeyboardEvent<HTMLButtonElement>, itemId: string, index: number) => {
@@ -360,7 +374,11 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   return (
     <>
       {model.open ? (
-        <section aria-labelledby="clinic-gallery-title" className="grid gap-5 pb-20 sm:pb-0">
+        <section
+          ref={attachGalleryRegion}
+          aria-labelledby="clinic-gallery-title"
+          className="grid gap-5 pb-20 sm:pb-0"
+        >
           <header className="sticky top-0 z-20 -mx-4 -mt-4 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--background)_94%,transparent)] px-4 py-3 backdrop-blur sm:-mx-6 sm:-mt-6 sm:px-6 sm:py-4 lg:-mx-8 lg:-mt-7 lg:px-8">
             <div className="mx-auto grid max-w-[1440px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-2 sm:gap-4 xl:grid-cols-[auto_minmax(0,1fr)_auto]">
               <Button
@@ -378,7 +396,7 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
                 <h1
                   className="truncate text-xl font-bold tracking-tight text-[var(--secondary)] focus:outline-none sm:text-3xl"
                   id="clinic-gallery-title"
-                  ref={headingRef}
+                  ref={trackGalleryFocus}
                   tabIndex={-1}
                 >
                   {model.isInteractive ? "Manage gallery" : "Clinic image gallery"}

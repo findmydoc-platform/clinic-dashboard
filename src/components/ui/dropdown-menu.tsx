@@ -1,7 +1,7 @@
 "use client"
 
 import type { ComponentPropsWithoutRef, ComponentRef, ForwardedRef, ReactNode, RefObject } from "react"
-import { createContext, forwardRef, useContext, useEffect, useRef } from "react"
+import { createContext, forwardRef, useCallback, useContext, useRef } from "react"
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { Check } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -118,22 +118,27 @@ const DropdownMenuContent = forwardRef<
     forwardedRef,
   ) => {
     const { onOpenChange, open, tabTargetRef, triggerRef } = useDropdownMenuContext()
-    const contentRef = useRef<ComponentRef<typeof DropdownMenuPrimitive.Content>>(null)
-
-    useEffect(() => {
-      if (!open) return
-
-      const frame = requestAnimationFrame(() => {
-        const content = contentRef.current
+    const attachMenuContent = useCallback(
+      (content: ComponentRef<typeof DropdownMenuPrimitive.Content> | null) => {
         if (!content) return
+        setRef(forwardedRef, content)
 
-        const focusedMenuItem = content.ownerDocument.activeElement?.closest(menuItemSelector)
-        if (focusedMenuItem && content.contains(focusedMenuItem)) return
+        const frame = open
+          ? requestAnimationFrame(() => {
+              const focusedMenuItem = content.ownerDocument.activeElement?.closest(menuItemSelector)
+              if (!focusedMenuItem || !content.contains(focusedMenuItem)) {
+                content.querySelector<HTMLElement>(menuItemSelector)?.focus()
+              }
+            })
+          : null
 
-        content.querySelector<HTMLElement>(menuItemSelector)?.focus()
-      })
-      return () => cancelAnimationFrame(frame)
-    }, [open])
+        return () => {
+          if (frame !== null) cancelAnimationFrame(frame)
+          setRef(forwardedRef, null)
+        }
+      },
+      [forwardedRef, open],
+    )
 
     return (
       <DropdownMenuPrimitive.Portal container={portalContainer}>
@@ -160,10 +165,7 @@ const DropdownMenuContent = forwardRef<
             tabTargetRef.current = getTabTarget(triggerRef.current, event.currentTarget, event.shiftKey)
             onOpenChange(false)
           }}
-          ref={(node) => {
-            contentRef.current = node
-            setRef(forwardedRef, node)
-          }}
+          ref={attachMenuContent}
           sideOffset={sideOffset}
           {...props}
         />

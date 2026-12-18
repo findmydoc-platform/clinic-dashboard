@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import { useCallback, useId, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   createClinicDashboardLoginPath,
@@ -217,15 +217,20 @@ export function ClinicDashboardWorkspaceComposition({
     setInquiryOpeningRequest(undefined)
     setReviewOpeningRequest(undefined)
   }, [onNavigationAway])
-  useEffect(() => {
-    scopeRef.current = scope
-    pendingOpeningRef.current?.resolve("cancelled")
-    pendingOpeningRef.current = undefined
-    return () => {
+  const cancelLocalDeparture = localDepartureGuard.cancelPendingDeparture
+  const ownWorkspaceRequests = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      if (!workspace) return
+      scopeRef.current = scope
       pendingOpeningRef.current?.resolve("cancelled")
       pendingOpeningRef.current = undefined
-    }
-  }, [scope, cancelOpening])
+      return () => {
+        pendingOpeningRef.current?.resolve("cancelled")
+        pendingOpeningRef.current = undefined
+      }
+    },
+    [scope],
+  )
   const onInquiryOpeningResult = useCallback(
     (result: InquiryOpeningResult) => {
       onNotificationOpeningResult?.({
@@ -283,6 +288,12 @@ export function ClinicDashboardWorkspaceComposition({
   const initialProfileTask = profileProgress.status === "ready" ? profileProgress.tasks[0] : undefined
 
   const controller = useClinicDashboardController({
+    externalNavigation: notificationOpeningRequest
+      ? {
+          requestId: notificationOpeningRequest.requestId,
+          section: notificationOpeningRequest.destination.kind === "inquiry" ? "messages" : "reviews",
+        }
+      : undefined,
     initialLocationId: workspaceInput.defaultLocationId,
     initialNotificationsOpen,
     initialProfileTask,
@@ -291,12 +302,6 @@ export function ClinicDashboardWorkspaceComposition({
   })
   const { actions, model } = controller
   const setNotificationsOpen = onNotificationsOpenChange ?? actions.setNotificationsOpen
-  const navigate = actions.navigate
-  useEffect(() => {
-    if (!notificationOpeningRequest) return
-    navigate(notificationOpeningRequest.destination.kind === "inquiry" ? "messages" : "reviews")
-    setNotificationsOpen(false)
-  }, [notificationOpeningRequest, navigate, setNotificationsOpen])
   const externalInquiryRequest = useMemo(
     () =>
       notificationOpeningRequest?.destination.kind === "inquiry"
@@ -345,9 +350,6 @@ export function ClinicDashboardWorkspaceComposition({
     showSubscriptionsPlaceholder: capabilities.showSubscriptionsPlaceholder,
   })
   const activeSection = selectSafeClinicDashboardSection(model.activeSection, navigationItems)
-  useEffect(() => {
-    onSectionChange?.(activeSection)
-  }, [activeSection, onSectionChange])
   const effectiveLocationId = capabilities.canSwitchLocations
     ? model.selectedLocationId
     : workspaceInput.defaultLocationId
@@ -525,7 +527,11 @@ export function ClinicDashboardWorkspaceComposition({
     () => createInquiryOpenInventoryApiCommands(authenticatedContext.clinic.id),
     [authenticatedContext.clinic.id],
   )
-  const { inquiries: inquiryInventory, reviews: reviewWorkload } = useDashboardWorkloadController({
+  const {
+    inquiries: inquiryInventory,
+    reviews: reviewWorkload,
+    watchOverview,
+  } = useDashboardWorkloadController({
     scope: `${scope}:${selectedLocation.id}`,
     inquiryCommands: inquiryInventoryCommands ?? defaultInquiryInventoryCommands,
     reviewCommands,
@@ -601,6 +607,7 @@ export function ClinicDashboardWorkspaceComposition({
 
   return (
     <ClinicDashboardShell
+      workspaceRef={ownWorkspaceRequests}
       accountMenu={
         <AccountMenu
           email={authenticatedContext.principal.email}
@@ -611,6 +618,7 @@ export function ClinicDashboardWorkspaceComposition({
         />
       }
       activeSection={activeSection}
+      onVisibleSection={onSectionChange}
       environmentBadge={reportingDemo ? "Reporting demo" : undefined}
       clinicIdentity={
         <ClinicLocationSelector
@@ -700,7 +708,7 @@ export function ClinicDashboardWorkspaceComposition({
 
       {activeSection === "dashboard" ? (
         demo.model.viewModel ? (
-          <div className="space-y-6">
+          <div className="space-y-6" ref={watchOverview}>
             <p className="border-l-4 border-[var(--border)] bg-[color-mix(in_srgb,var(--warning)_35%,var(--background))] p-4 text-sm">
               Reporting demo. Sample measurements, charts and downloads are illustrative.
             </p>
@@ -729,6 +737,7 @@ export function ClinicDashboardWorkspaceComposition({
           </div>
         ) : (
           <DashboardOverviewScreen
+            overviewRef={watchOverview}
             inquiryInventory={inquiryInventory.state}
             onInquiriesOpen={openInquiryInventory}
             onInquiryInventoryRetry={() => void inquiryInventory.refresh()}

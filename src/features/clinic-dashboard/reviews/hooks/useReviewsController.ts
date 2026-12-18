@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState, type SetStateAction } from "react"
 import type { ReviewSourceCommands } from "../model/review-source-commands"
 import { ReviewSourceCommandError } from "../model/review-source-commands"
 import {
@@ -41,7 +41,13 @@ export function useReviewsController({
 }: Input) {
   const [exactReview, setExactReview] = useState<ReviewDetailState>()
   const exactGeneration = useRef(0)
-  const [snapshot, setSnapshot] = useState(initialSnapshot)
+  const [snapshot, renderSnapshot] = useState(initialSnapshot)
+  const latestSnapshot = useRef(initialSnapshot)
+  const setSnapshot = useCallback((update: SetStateAction<ReviewsSourceSnapshot | undefined>) => {
+    const next = typeof update === "function" ? update(latestSnapshot.current) : update
+    latestSnapshot.current = next
+    renderSnapshot(next)
+  }, [])
   const [appliedFilters, setAppliedFilters] = useState<ReviewListFilters>(defaultReviewListFilters)
   const [draftFilters, setDraftFilters] = useState<ReviewListFilters>(defaultReviewListFilters)
   const [dialog, setDialog] = useState<ReviewDialogModel>({ kind: "closed" })
@@ -53,14 +59,14 @@ export function useReviewsController({
   )
   const dialogOperationId = useRef(0)
   const requestId = useRef(0)
-  useEffect(
-    () => () => {
+  const attachReviewWorkspace = useCallback((workspace: HTMLDivElement | null) => {
+    if (!workspace) return
+    return () => {
       requestId.current += 1
       exactGeneration.current += 1
       dialogOperationId.current += 1
-    },
-    [],
-  )
+    }
+  }, [])
 
   const clearDeniedAccess = useCallback(
     (error: unknown) => {
@@ -80,7 +86,7 @@ export function useReviewsController({
       onSessionLost?.(error.kind)
       return true
     },
-    [onSessionLost],
+    [onSessionLost, setSnapshot],
   )
 
   const load = useCallback(
@@ -107,7 +113,7 @@ export function useReviewsController({
         if (currentRequest === requestId.current) setIsLoading(false)
       }
     },
-    [commands, clearDeniedAccess],
+    [commands, clearDeniedAccess, setSnapshot],
   )
 
   const loadExactReview = useCallback(
@@ -150,7 +156,7 @@ export function useReviewsController({
           return { ...current, review }
         })
         if (
-          snapshot?.page.items.some(({ id }) => id === reviewId) ||
+          latestSnapshot.current?.page.items.some(({ id }) => id === reviewId) ||
           review.publicMeasure === "removed" ||
           review.withdrawalState === "withdrawn"
         ) {
@@ -192,7 +198,7 @@ export function useReviewsController({
         return false
       }
     },
-    [commands, onSessionLost, snapshot],
+    [commands, onSessionLost, setSnapshot],
   )
   const cancelExactReviewRead = useCallback(() => {
     exactGeneration.current += 1
@@ -365,6 +371,7 @@ export function useReviewsController({
   }
 
   return {
+    attachReviewWorkspace,
     actions,
     openPublishedReviews: useCallback(() => {
       const filters = { ...defaultReviewListFilters, visibility: "published" as const }

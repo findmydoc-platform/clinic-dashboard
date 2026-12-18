@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { useCallback, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
 import type { DashboardChartPoint } from "../../model/reporting"
 import { createDashboardChartGeometry } from "../../model/chart-geometry"
 
@@ -19,7 +19,6 @@ function formatPointValue(value: number, valueLabels: DashboardMetricChartProps[
 
 export function DashboardMetricChart({ description, points, valueLabels }: DashboardMetricChartProps) {
   const gradientId = useId().replaceAll(":", "")
-  const chartViewportRef = useRef<HTMLDivElement | null>(null)
   const pointRefs = useRef<Array<SVGGElement | null>>([])
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const [chartWidth, setChartWidth] = useState(600)
@@ -29,9 +28,7 @@ export function DashboardMetricChart({ description, points, valueLabels }: Dashb
   const { area, coordinates, line } = createDashboardChartGeometry(points, chartWidth, chartHeight)
   const activePoint = activeIndex === null ? undefined : coordinates[activeIndex]
 
-  useEffect(() => {
-    const viewport = chartViewportRef.current
-
+  const observeChartViewport = useCallback((viewport: HTMLDivElement | null) => {
     if (!viewport) return
 
     const updateChartWidth = () => {
@@ -79,7 +76,7 @@ export function DashboardMetricChart({ description, points, valueLabels }: Dashb
 
   return (
     <div className="max-w-full">
-      <div className="max-w-full overflow-hidden pb-2" data-chart-viewport ref={chartViewportRef}>
+      <div className="max-w-full overflow-hidden pb-2" data-chart-viewport ref={observeChartViewport}>
         <svg
           aria-label={description}
           className="h-[26rem] w-full"

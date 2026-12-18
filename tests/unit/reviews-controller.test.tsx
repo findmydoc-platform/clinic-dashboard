@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useReviewsController } from "@/features/clinic-dashboard/reviews/hooks/useReviewsController"
 import { ReviewSourceCommandError } from "@/features/clinic-dashboard/reviews/model/review-source-commands"
@@ -267,23 +267,24 @@ it("ignores a late old-clinic action denial after its workspace unmounts", async
   const pending = deferred<(typeof reviewSourceRecordsFixture)[0]>()
   const lost = vi.fn()
   const commands = { ...createReviewSourceCommandsFixture(), submitResponse: vi.fn(() => pending.promise) }
-  const hook = renderHook(() =>
-    useReviewsController({
+  let controller!: ReturnType<typeof useReviewsController>
+  function ReviewEditor() {
+    controller = useReviewsController({
       commands,
       onSessionLost: lost,
       showManagement: true,
       snapshot: reviewSourceSnapshotFixture,
-    }),
-  )
-  act(() => hook.result.current.actions.openReviewResponse(reviewSourceRecordsFixture[1].id))
+    })
+    return <div ref={controller.attachReviewWorkspace} />
+  }
+  const workspace = render(<ReviewEditor />)
+  act(() => controller.actions.openReviewResponse(reviewSourceRecordsFixture[1].id))
   let result!: Promise<"applied" | "discarded">
   act(() => {
-    result = hook.result.current.actions.submitReviewResponse(
-      "A private original-clinic response remains isolated.",
-    )
+    result = controller.actions.submitReviewResponse("A private original-clinic response remains isolated.")
   })
   expect(commands.submitResponse).toHaveBeenCalledTimes(1)
-  hook.unmount()
+  workspace.unmount()
   await act(async () => {
     pending.reject(new ReviewSourceCommandError("unauthorized", "Late session denial"))
     await result

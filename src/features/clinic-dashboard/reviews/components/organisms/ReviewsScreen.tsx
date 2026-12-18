@@ -1,3 +1,4 @@
+import type { Ref } from "react"
 import type { ReviewOpeningRequest, ReviewOpeningResult } from "../../model/review-opening"
 import { ReviewDetailPanel } from "./ReviewDetailPanel"
 import { Button } from "@/components/ui/button"
@@ -50,6 +51,7 @@ function DialogSlot({
         dialog={dialog}
         onClose={actions.closeReviewDialog}
         onLoadOlder={actions.loadOlderHistory}
+        onNavigationRequestChange={onNavigationRequestChange}
       />
     )
   }
@@ -60,6 +62,8 @@ export function ReviewsScreen({
   actions,
   model,
   openingRequest,
+  screenRef,
+  headingRef,
   onOpeningResult,
   onExactReviewClose,
   onNavigationRequestChange,
@@ -67,15 +71,18 @@ export function ReviewsScreen({
   actions: ReviewsActions
   model: ReviewsViewModel
   openingRequest?: ReviewOpeningRequest
+  screenRef?: Ref<HTMLDivElement>
+  headingRef?: Ref<HTMLHeadingElement>
   onOpeningResult?: (result: ReviewOpeningResult) => void
   onExactReviewClose?: () => void
   onNavigationRequestChange?: NavigationRegistration
 }>) {
   return (
-    <div className="space-y-6">
+    <div ref={screenRef} className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <PageHeading
           data-reviews-heading
+          ref={headingRef}
           description="Read patient feedback and manage clinic responses and appeals."
           tabIndex={-1}
         >

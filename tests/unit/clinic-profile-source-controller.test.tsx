@@ -1,4 +1,5 @@
-import { act, cleanup, renderHook } from "@testing-library/react"
+import type { ReactNode } from "react"
+import { act, cleanup, render } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useClinicProfileSourceController } from "@/features/clinic-dashboard/clinic-profile/hooks/useClinicProfileSourceController"
 import type { ClinicProfileSnapshot } from "@/features/clinic-dashboard/clinic-profile/model/clinic-profile-source"
@@ -8,6 +9,29 @@ import {
   clinicProfileSourceFixture,
   createClinicProfileSourceCommandsFixture,
 } from "@/features/clinic-dashboard/clinic-profile/testing/clinic-profile-source.fixtures"
+
+function renderEditor<Props extends object = Record<never, never>>(
+  useController: (props: Props) => ReturnType<typeof useClinicProfileSourceController>,
+  options?: { initialProps?: Props; wrapper?: (props: { children: ReactNode }) => ReactNode },
+) {
+  const result = { current: undefined as unknown as ReturnType<typeof useClinicProfileSourceController> }
+  function Editor(props: Props) {
+    const controller = useController(props)
+    result.current = controller
+    return <div ref={controller.protectProfileChanges} />
+  }
+  const content = (props: Props) => {
+    const Wrapper = options?.wrapper
+    const editor = <Editor {...props} />
+    return Wrapper ? <Wrapper>{editor}</Wrapper> : editor
+  }
+  const view = render(content(options?.initialProps as Props))
+  return {
+    result,
+    rerender: (props: Props) => view.rerender(content(props)),
+    unmount: view.unmount,
+  }
+}
 
 describe("clinic profile source controller", () => {
   afterEach(cleanup)
@@ -26,7 +50,7 @@ describe("clinic profile source controller", () => {
     )
     const saveDraft = vi.fn(persisted.saveDraft)
     const changed = vi.fn()
-    const first = renderHook(() =>
+    const first = renderEditor(() =>
       useClinicProfileSourceController({
         commands: { ...persisted, createDraft, saveDraft },
         initialSnapshot: clinicProfileSourceFixture,
@@ -40,7 +64,7 @@ describe("clinic profile source controller", () => {
       pending = first.result.current.actions.saveDraft()
     })
     first.unmount()
-    const second = renderHook(() =>
+    const second = renderEditor(() =>
       useClinicProfileSourceController({
         commands: createClinicProfileSourceCommandsFixture(),
         initialSnapshot: {
@@ -67,7 +91,7 @@ describe("clinic profile source controller", () => {
         }),
     )
     const changed = vi.fn()
-    const first = renderHook(() =>
+    const first = renderEditor(() =>
       useClinicProfileSourceController({
         commands: {
           ...createClinicProfileSourceCommandsFixture(clinicProfileSourceDraftFixture),
@@ -98,7 +122,7 @@ describe("clinic profile source controller", () => {
       },
     }
     const commands = createClinicProfileSourceCommandsFixture(conflictingSnapshot)
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: conflictingSnapshot }),
     )
 
@@ -120,7 +144,7 @@ describe("clinic profile source controller", () => {
       ...createClinicProfileSourceCommandsFixture(conflictingSnapshot),
       loadSnapshot: vi.fn(async () => conflictingSnapshot),
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: conflictingSnapshot }),
     )
 
@@ -139,7 +163,7 @@ describe("clinic profile source controller", () => {
     const saveDraft = vi.fn(persistedCommands.saveDraft)
     const commands = { ...persistedCommands, createDraft, saveDraft }
     const onSnapshotChanged = vi.fn()
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({
         commands,
         initialSnapshot: clinicProfileSourceFixture,
@@ -173,7 +197,7 @@ describe("clinic profile source controller", () => {
     const onSnapshotChanged = vi.fn((snapshot: ClinicProfileSnapshot) => {
       savedSnapshot = snapshot
     })
-    const hook = renderHook(
+    const hook = renderEditor(
       ({ initialSnapshot }) =>
         useClinicProfileSourceController({ commands, initialSnapshot, onSnapshotChanged }),
       { initialProps: { initialSnapshot: clinicProfileSourceFixture as ClinicProfileSnapshot | undefined } },
@@ -199,7 +223,7 @@ describe("clinic profile source controller", () => {
     const createDraft = vi.fn(persistedCommands.createDraft)
     const saveDraft = vi.fn(persistedCommands.saveDraft)
     const commands = { ...persistedCommands, createDraft, saveDraft }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 
@@ -224,7 +248,7 @@ describe("clinic profile source controller", () => {
       .mockRejectedValueOnce(new ClinicProfileSourceCommandError("not-found", "Draft removed elsewhere."))
       .mockImplementation(persistedCommands.saveDraft)
     const commands = { ...persistedCommands, createDraft, saveDraft }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 
@@ -259,7 +283,7 @@ describe("clinic profile source controller", () => {
       .mockRejectedValueOnce(new ClinicProfileSourceCommandError("rejected", "Save rejected."))
       .mockImplementation(persistedCommands.saveDraft)
     const commands = { ...persistedCommands, createDraft, saveDraft }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceFixture }),
     )
 
@@ -290,7 +314,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("conflict", "Changed elsewhere.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceFixture }),
     )
 
@@ -314,7 +338,7 @@ describe("clinic profile source controller", () => {
       },
     }
     const onSnapshotChanged = vi.fn()
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({
         commands,
         initialSnapshot: clinicProfileSourceFixture,
@@ -344,7 +368,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("unknown", "Response lost.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceFixture }),
     )
 
@@ -369,7 +393,7 @@ describe("clinic profile source controller", () => {
       },
       saveDraft,
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceFixture }),
     )
 
@@ -397,7 +421,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("unknown", "Snapshot unavailable.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceFixture }),
     )
 
@@ -420,7 +444,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("unknown", "Update outcome unknown.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceFixture }),
     )
 
@@ -439,7 +463,7 @@ describe("clinic profile source controller", () => {
 
   it("opens review directly from a changed saved draft in read mode", () => {
     const commands = createClinicProfileSourceCommandsFixture(clinicProfileSourceDraftFixture)
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 
@@ -460,7 +484,7 @@ describe("clinic profile source controller", () => {
       },
     }
     const commands = createClinicProfileSourceCommandsFixture(invalidSnapshot)
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: invalidSnapshot }),
     )
 
@@ -481,7 +505,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("unknown", "Response lost.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 
@@ -501,7 +525,7 @@ describe("clinic profile source controller", () => {
   it("reports the authoritative snapshot after the profile is published", async () => {
     const commands = createClinicProfileSourceCommandsFixture(clinicProfileSourceDraftFixture)
     const onSnapshotChanged = vi.fn()
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({
         commands,
         initialSnapshot: clinicProfileSourceDraftFixture,
@@ -535,7 +559,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("unknown", "Response lost.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 
@@ -558,7 +582,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("not-found", "Draft removed elsewhere.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 
@@ -587,7 +611,7 @@ describe("clinic profile source controller", () => {
       loadSnapshot,
       publishDraft,
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 
@@ -622,7 +646,7 @@ describe("clinic profile source controller", () => {
       },
     }
     const onSnapshotChanged = vi.fn()
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({
         commands,
         initialSnapshot: clinicProfileSourceDraftFixture,
@@ -643,7 +667,7 @@ describe("clinic profile source controller", () => {
 
   it("adopts a refreshed authoritative snapshot after an initial source error", () => {
     const commands = createClinicProfileSourceCommandsFixture(clinicProfileSourceFixture)
-    const hook = renderHook(
+    const hook = renderEditor(
       ({ initialSnapshot }) => useClinicProfileSourceController({ commands, initialSnapshot }),
       { initialProps: { initialSnapshot: undefined as typeof clinicProfileSourceFixture | undefined } },
     )
@@ -668,7 +692,7 @@ describe("clinic profile source controller", () => {
         revision: clinicProfileSourceFixture.published.revision + 1,
       },
     }
-    const hook = renderHook(
+    const hook = renderEditor(
       ({ initialSnapshot }) => useClinicProfileSourceController({ commands, initialSnapshot }),
       { initialProps: { initialSnapshot: clinicProfileSourceFixture } },
     )
@@ -694,7 +718,7 @@ describe("clinic profile source controller", () => {
         throw new ClinicProfileSourceCommandError("not-found", "Draft removed elsewhere.")
       },
     }
-    const { result } = renderHook(() =>
+    const { result } = renderEditor(() =>
       useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceDraftFixture }),
     )
 

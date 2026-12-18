@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import type { ReviewOpeningRequest, ReviewOpeningResult } from "./model/review-opening"
 import { ReviewsScreen } from "./components/organisms/ReviewsScreen"
 import { useReviewsController } from "./hooks/useReviewsController"
@@ -42,29 +42,45 @@ export function Reviews({
   const rootRef = useRef<HTMLDivElement>(null)
   const controller = useReviewsController({ commands, onSessionLost, showManagement, snapshot })
   const [loadedOpening, setLoadedOpening] = useState<ReviewOpeningRequest>()
-  const cancelExactReviewRead = controller.cancelExactReviewRead
-  const openReviewRef = useRef(controller.loadExactReview)
-  useEffect(() => {
-    openReviewRef.current = controller.loadExactReview
-  }, [controller.loadExactReview])
-  useEffect(() => {
-    if (!openingRequest || !isActive) return
-    const abort = new AbortController()
-    void openReviewRef.current(openingRequest.reviewId, abort.signal).then((loaded) => {
-      if (abort.signal.aborted) return
-      if (loaded) setLoadedOpening(openingRequest)
-      else
-        onOpeningResult?.({
-          requestId: openingRequest.requestId,
-          reviewId: openingRequest.reviewId,
-          status: "unavailable",
+  const { cancelExactReviewRead, loadExactReview, attachReviewWorkspace } = controller
+  const bindWorkspace = useCallback(
+    (workspace: HTMLDivElement | null) => {
+      rootRef.current = workspace
+      if (!workspace) return
+      const dispose = attachReviewWorkspace(workspace)
+      return () => {
+        rootRef.current = null
+        dispose?.()
+      }
+    },
+    [attachReviewWorkspace],
+  )
+  const loadRequestedReview = useCallback(
+    (screen: HTMLDivElement | null) => {
+      if (!screen || !openingRequest || !isActive) return
+      const abort = new AbortController()
+      void Promise.resolve()
+        .then(() => {
+          if (abort.signal.aborted) return false
+          return loadExactReview(openingRequest.reviewId, abort.signal)
         })
-    })
-    return () => {
-      abort.abort()
-      cancelExactReviewRead()
-    }
-  }, [openingRequest, isActive, onOpeningResult, cancelExactReviewRead])
+        .then((loaded) => {
+          if (abort.signal.aborted) return
+          if (loaded) setLoadedOpening(openingRequest)
+          else
+            onOpeningResult?.({
+              requestId: openingRequest.requestId,
+              reviewId: openingRequest.reviewId,
+              status: "unavailable",
+            })
+        })
+      return () => {
+        abort.abort()
+        cancelExactReviewRead()
+      }
+    },
+    [openingRequest, isActive, onOpeningResult, cancelExactReviewRead, loadExactReview],
+  )
   const closeExactReview = () => {
     controller.closeExactReview()
     requestAnimationFrame(() =>
@@ -78,59 +94,55 @@ export function Reviews({
       })
   }
   const { focusReview, openPublishedReviews } = controller
-  const closeReviewDialog = controller.actions.closeReviewDialog
-  const dialogKind = controller.model.dialog.kind
-  useEffect(() => {
-    if (dialogKind === "closed") onNavigationRequestChange?.(null)
-    if (dialogKind !== "history") return
-    onNavigationRequestChange?.((continuation) => {
-      closeReviewDialog()
-      continuation()
-    })
-    return () => onNavigationRequestChange?.(null)
-  }, [closeReviewDialog, dialogKind, onNavigationRequestChange])
+  const focusRequestedReview = useCallback(
+    (reviewHeading: HTMLHeadingElement | null) => {
+      if (!reviewHeading) return
+      if (!focusTarget) return
 
-  useEffect(() => {
-    if (!focusTarget) return
+      if (focusTarget.kind === "heading" || focusTarget.kind === "published") {
+        if (focusTarget.kind === "published") openPublishedReviews()
+        const frame = requestAnimationFrame(() => {
+          reviewHeading.focus()
+          onFocusHandled?.()
+        })
 
-    if (focusTarget.kind === "heading" || focusTarget.kind === "published") {
-      if (focusTarget.kind === "published") openPublishedReviews()
+        return () => cancelAnimationFrame(frame)
+      }
+
+      const reviewId = focusTarget.reviewId
+      if (!reviewId || !focusReview(reviewId)) {
+        const frame = requestAnimationFrame(() => {
+          reviewHeading.focus()
+          onFocusHandled?.()
+        })
+        return () => cancelAnimationFrame(frame)
+      }
+
+      let afterPaint = 0
       const frame = requestAnimationFrame(() => {
-        const heading = rootRef.current?.querySelector<HTMLElement>("[data-reviews-heading]")
-        heading?.focus()
-        if (heading) onFocusHandled?.()
+        afterPaint = requestAnimationFrame(() => {
+          const review = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-review-id]") ?? [])].find(
+            (element) => element.dataset.reviewId === reviewId,
+          )
+          review?.scrollIntoView({ block: "center" })
+          review?.focus()
+          if (review) onFocusHandled?.()
+        })
       })
 
-      return () => cancelAnimationFrame(frame)
-    }
-
-    const reviewId = focusTarget.reviewId
-    if (!reviewId || !focusReview(reviewId)) {
-      const frame = requestAnimationFrame(() => {
-        const heading = rootRef.current?.querySelector<HTMLElement>("[data-reviews-heading]")
-        heading?.focus()
-        if (heading) onFocusHandled?.()
-      })
-      return () => cancelAnimationFrame(frame)
-    }
-
-    const frame = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const review = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-review-id]") ?? [])].find(
-          (element) => element.dataset.reviewId === reviewId,
-        )
-        review?.scrollIntoView({ block: "center" })
-        review?.focus()
-        if (review) onFocusHandled?.()
-      })
-    })
-
-    return () => cancelAnimationFrame(frame)
-  }, [focusReview, focusTarget, onFocusHandled, openPublishedReviews])
+      return () => {
+        cancelAnimationFrame(frame)
+        cancelAnimationFrame(afterPaint)
+      }
+    },
+    [focusReview, focusTarget, onFocusHandled, openPublishedReviews],
+  )
 
   return (
-    <div ref={rootRef}>
+    <div ref={bindWorkspace}>
       <ReviewsScreen
+        headingRef={focusRequestedReview}
+        screenRef={loadRequestedReview}
         actions={controller.actions}
         model={controller.model}
         onNavigationRequestChange={onNavigationRequestChange}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import type {
   EditorDepartureIntent,
   EditorDepartureRequest,
@@ -23,7 +23,6 @@ export function useEditorDepartureGuard() {
     pending.current = undefined
     previous?.cancel?.()
   }, [])
-  useEffect(() => cancel, [cancel])
   const requestDeparture = useCallback(
     (intent: EditorDepartureIntent, continuation: () => void, onCancel?: () => void) => {
       cancel()
@@ -107,6 +106,7 @@ export function useEditorDepartureGuard() {
     [register],
   )
   return {
+    cancelPendingDeparture: cancel,
     requestDeparture,
     setProfileRequest,
     setReviewRequest,

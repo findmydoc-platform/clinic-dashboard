@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type ReactNode } from "react"
+import { useCallback, useRef, type ReactNode } from "react"
 import { AlertTriangle, FilePenLine } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -107,62 +107,70 @@ export function ClinicProfileScreen({
   const sourceBusy = model.source.operation !== "idle"
   const { onFocusHandled } = actions
 
-  useEffect(() => {
-    const focusTarget = model.focusTarget
-    if (!focusTarget) return
+  const focusProfileTarget = useCallback(
+    (profile: HTMLDivElement | null) => {
+      if (!profile) return
+      const focusTarget = model.focusTarget
+      if (!focusTarget) return
 
-    const frame = requestAnimationFrame(() => {
-      let target: HTMLElement | null = null
-      switch (focusTarget) {
-        case "conflict":
-          target = model.source.mode === "conflict" ? conflictRef.current : null
-          break
-        case "basic-information":
-          if (model.source.mode === "edit") {
-            const basicFields = basicsRef.current
-            const draft = model.source.workingDraft
-            target = !draft?.name.trim()
-              ? (basicFields?.querySelector<HTMLInputElement>("input") ?? null)
-              : !draft.descriptionText.trim()
-                ? (basicFields?.querySelector<HTMLTextAreaElement>("textarea") ?? null)
-                : (basicFields?.querySelector<HTMLInputElement>("input") ?? null)
+      const frame = requestAnimationFrame(() => {
+        let target: HTMLElement | null = null
+        switch (focusTarget) {
+          case "conflict":
+            target = model.source.mode === "conflict" ? conflictRef.current : null
+            break
+          case "basic-information":
+            if (model.source.mode === "edit") {
+              const basicFields = basicsRef.current
+              const draft = model.source.workingDraft
+              target = !draft?.name.trim()
+                ? (basicFields?.querySelector<HTMLInputElement>("input") ?? null)
+                : !draft.descriptionText.trim()
+                  ? (basicFields?.querySelector<HTMLTextAreaElement>("textarea") ?? null)
+                  : (basicFields?.querySelector<HTMLInputElement>("input") ?? null)
+            }
+            break
+          case "languages":
+            if (model.source.mode === "edit") {
+              target = basicsRef.current?.querySelector<HTMLElement>('[role="combobox"]') ?? null
+            }
+            break
+          case "address":
+          case "gallery":
+          case "opening-hours":
+          case "review-publish":
+          case "treatments":
+            break
+          default: {
+            const unreachableTarget: never = focusTarget
+            throw new Error(`Unknown clinic profile focus target: ${unreachableTarget}`)
           }
-          break
-        case "languages":
-          if (model.source.mode === "edit") {
-            target = basicsRef.current?.querySelector<HTMLElement>('[role="combobox"]') ?? null
-          }
-          break
-        case "address":
-        case "gallery":
-        case "opening-hours":
-        case "review-publish":
-        case "treatments":
-          break
-        default: {
-          const unreachableTarget: never = focusTarget
-          throw new Error(`Unknown clinic profile focus target: ${unreachableTarget}`)
         }
-      }
-      if (!target) return
+        if (!target) return
 
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" })
-      target.focus({ preventScroll: true })
-      onFocusHandled()
-    })
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" })
+        target.focus({ preventScroll: true })
+        onFocusHandled()
+      })
 
-    return () => cancelAnimationFrame(frame)
-  }, [model.focusTarget, model.source.mode, model.source.workingDraft, onFocusHandled])
+      return () => cancelAnimationFrame(frame)
+    },
+    [model.focusTarget, model.source.mode, model.source.workingDraft, onFocusHandled],
+  )
 
-  useEffect(() => {
-    const previousMode = previousSourceModeRef.current
-    previousSourceModeRef.current = model.source.mode
-    if (previousMode !== "review" || model.source.mode === "review") return
+  const focusAfterReview = useCallback(
+    (actionsHeader: HTMLDivElement | null) => {
+      if (!actionsHeader) return
+      const previousMode = previousSourceModeRef.current
+      previousSourceModeRef.current = model.source.mode
+      if (previousMode !== "review" || model.source.mode === "review") return
 
-    const frame = requestAnimationFrame(() => reviewReturnFocusRef.current?.focus({ preventScroll: true }))
-    return () => cancelAnimationFrame(frame)
-  }, [model.source.mode])
+      const frame = requestAnimationFrame(() => reviewReturnFocusRef.current?.focus({ preventScroll: true }))
+      return () => cancelAnimationFrame(frame)
+    },
+    [model.source.mode],
+  )
 
   const sourceActions = canManageProfile ? (
     model.source.mode === "view" ? (
@@ -222,8 +230,8 @@ export function ClinicProfileScreen({
   ) : null
 
   return (
-    <div aria-busy={sourceBusy} className="space-y-6 pb-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div ref={focusProfileTarget} aria-busy={sourceBusy} className="space-y-6 pb-6">
+      <div ref={focusAfterReview} className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-1 text-sm text-[var(--foreground)]">
             {canManageProfile ? "Clinic workspace · Profile settings" : "Clinic workspace · Profile overview"}
