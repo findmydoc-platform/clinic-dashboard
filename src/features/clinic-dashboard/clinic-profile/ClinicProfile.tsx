@@ -228,9 +228,19 @@ export function ClinicProfile({
       : sourceModel.published
   const treatments = treatmentController.model
 
+  const completedTarget = useRef<ClinicProfileFocusTarget | undefined>(undefined)
   const focusProfileEditor = useCallback(
     (surface: HTMLDivElement | null) => {
-      if (!surface || !focusTarget) return
+      if (!surface) return
+      if (!focusTarget) {
+        completedTarget.current = undefined
+        return
+      }
+      if (completedTarget.current === focusTarget) return
+      const finishDestination = () => {
+        completedTarget.current = focusTarget
+        onFocusHandled()
+      }
 
       switch (focusTarget) {
         case "conflict":
@@ -258,13 +268,13 @@ export function ClinicProfile({
           }
           if (sourceModel.mode !== "edit") return
           setProfileDialog(focusTarget === "address" ? "address" : "hours")
-          onFocusHandled()
+          finishDestination()
           return
         }
         case "gallery":
           if (!isClinicProfileManagementVisible(galleryManagement)) return
           openGallery()
-          onFocusHandled()
+          finishDestination()
           return
         case "treatments":
           if (
@@ -274,14 +284,14 @@ export function ClinicProfile({
             return
           }
           openTreatmentCreate()
-          onFocusHandled()
+          finishDestination()
           return
         case "review-publish":
           if (!isClinicProfileManagementInteractive(sourceProfileManagement) || !sourceModel.snapshot) {
             return
           }
           if (sourceModel.mode === "review") {
-            onFocusHandled()
+            finishDestination()
             return
           }
           if (sourceModel.mode !== "conflict") requestProfileReview()
