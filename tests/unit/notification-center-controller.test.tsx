@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from "@testing-library/react"
+import { useLayoutEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useNotificationCenterController } from "@/features/clinic-dashboard/notifications/hooks/useNotificationCenterController"
 import type {
@@ -71,6 +72,61 @@ describe("notification count expiry scheduling", () => {
 })
 
 describe("personal notification navigation ownership", () => {
+  it("resumes reading the selected view after an offline switch during a pending refresh", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
+    const load = vi.fn<NotificationCommands["load"]>(notificationCommandsFixture.load)
+    load.mockImplementationOnce(() => new Promise(() => undefined))
+    const api = { ...notificationCommandsFixture, load }
+    const { result } = renderHook(() => useNotificationCenterController(api, { status: "loading" }, true))
+    await act(async () => {})
+
+    online.mockReturnValue(false)
+    act(() => result.current.actions.selectView("all"))
+    await act(async () => {})
+    expect(result.current.model.state.status).toBe("loading")
+
+    online.mockReturnValue(true)
+    await act(async () => {
+      window.dispatchEvent(new Event("online"))
+    })
+    expect(load).toHaveBeenLastCalledWith({ mode: "page", view: "all" }, expect.any(AbortSignal))
+    expect(result.current.model.state).toMatchObject({ status: "ready", response: { view: "all" } })
+  })
+
+  it("never commits the previous account's feed under the new account", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
+    const load = vi.fn<NotificationCommands["load"]>(notificationCommandsFixture.load)
+    const api = { ...notificationCommandsFixture, load }
+    const committed = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ principalId }) => {
+        const controller = useNotificationCenterController(api, { status: "loading" }, true, undefined, {
+          principalId,
+          clinicId: "clinic-1",
+        })
+        useLayoutEffect(() => {
+          committed(principalId, controller.model.state)
+        }, [principalId, controller.model.state])
+        return controller
+      },
+      { initialProps: { principalId: "person-1" } },
+    )
+    await act(async () => {})
+    expect(result.current.model.state).toMatchObject({
+      status: "ready",
+      response: { items: expect.arrayContaining(notificationPageFixture.items) },
+    })
+
+    committed.mockClear()
+    load.mockImplementation(() => new Promise(() => undefined))
+    rerender({ principalId: "person-2" })
+    expect(committed).toHaveBeenCalled()
+    for (const [principalId, state] of committed.mock.calls) {
+      expect(principalId).toBe("person-2")
+      expect(state).toEqual({ status: "loading" })
+    }
+  })
+
   it("finishes the current feed when its selected view is clicked during a clinic refresh", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
     let finish: ((value: Awaited<ReturnType<NotificationCommands["load"]>>) => void) | undefined

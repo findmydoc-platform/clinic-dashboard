@@ -76,17 +76,19 @@ function createInquiryInventoryStore(commands: InquiryOpenInventoryCommands) {
 
 export function useOpenInquiryInventory({ scope, commands, enabled, onSessionLost, onAccessLost }: Input) {
   const [store] = useMemo(() => [createInquiryInventoryStore(commands), scope] as const, [commands, scope])
-  const callbacks = useRef({ onSessionLost, onAccessLost })
+  const callbacks = useRef({ store, enabled, onSessionLost, onAccessLost })
   useLayoutEffect(() => {
-    callbacks.current = { onSessionLost, onAccessLost }
-  }, [onSessionLost, onAccessLost])
+    callbacks.current = { store, enabled, onSessionLost, onAccessLost }
+  }, [store, enabled, onSessionLost, onAccessLost])
   const refreshInventory = useRef<() => Promise<void>>(undefined)
   const subscribe = useCallback(
     (onChange: () => void) => {
       if (!enabled) return () => undefined
       const observation = store.observe(onChange, (failure) => {
-        if (failure === "unauthorized") callbacks.current.onSessionLost?.()
-        else callbacks.current.onAccessLost?.()
+        const owner = callbacks.current
+        if (owner.store !== store || !owner.enabled) return
+        if (failure === "unauthorized") owner.onSessionLost?.()
+        else owner.onAccessLost?.()
       })
       refreshInventory.current = observation.refresh
       return () => {

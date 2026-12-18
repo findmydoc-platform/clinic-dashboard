@@ -55,13 +55,6 @@ export function Reviews({
     },
     [attachReviewWorkspace],
   )
-  const reviewReader = useRef(loadExactReview)
-  const bindReviewReader = useCallback(
-    (listHeader: HTMLDivElement | null) => {
-      if (listHeader) reviewReader.current = loadExactReview
-    },
-    [loadExactReview],
-  )
   const loadRequestedReview = useCallback(
     (screen: HTMLDivElement | null) => {
       if (!screen || !openingRequest || !isActive) return
@@ -69,7 +62,7 @@ export function Reviews({
       void Promise.resolve()
         .then(() => {
           if (abort.signal.aborted) return false
-          return reviewReader.current(openingRequest.reviewId, abort.signal)
+          return loadExactReview(openingRequest.reviewId, abort.signal)
         })
         .then((loaded) => {
           if (abort.signal.aborted) return
@@ -86,7 +79,7 @@ export function Reviews({
         cancelExactReviewRead()
       }
     },
-    [openingRequest, isActive, onOpeningResult, cancelExactReviewRead],
+    [openingRequest, isActive, onOpeningResult, cancelExactReviewRead, loadExactReview],
   )
   const closeExactReview = () => {
     controller.closeExactReview()
@@ -149,7 +142,6 @@ export function Reviews({
     <div ref={bindWorkspace}>
       <ReviewsScreen
         headingRef={focusRequestedReview}
-        listHeaderRef={bindReviewReader}
         screenRef={loadRequestedReview}
         actions={controller.actions}
         model={controller.model}

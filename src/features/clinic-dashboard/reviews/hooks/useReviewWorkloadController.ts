@@ -84,15 +84,18 @@ function createReviewWorkloadStore(commands: ReviewSourceCommands) {
 
 export function useReviewWorkloadController({ scope, commands, enabled = true, onAccessFailure }: Input) {
   const [store] = useMemo(() => [createReviewWorkloadStore(commands), scope] as const, [commands, scope])
-  const onFailure = useRef(onAccessFailure)
+  const callbacks = useRef({ store, enabled, onAccessFailure })
   useLayoutEffect(() => {
-    onFailure.current = onAccessFailure
-  }, [onAccessFailure])
+    callbacks.current = { store, enabled, onAccessFailure }
+  }, [store, enabled, onAccessFailure])
   const retryWorkload = useRef<() => Promise<void>>(undefined)
   const subscribe = useCallback(
     (onChange: () => void) => {
       if (!enabled) return () => undefined
-      const observation = store.subscribe(onChange, (failure) => onFailure.current?.(failure))
+      const observation = store.subscribe(onChange, (failure) => {
+        const owner = callbacks.current
+        if (owner.store === store && owner.enabled) owner.onAccessFailure?.(failure)
+      })
       retryWorkload.current = observation.retry
       return () => {
         if (retryWorkload.current === observation.retry) retryWorkload.current = undefined

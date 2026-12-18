@@ -2,6 +2,7 @@ const message =
   "React useEffect is forbidden. Derive values during render, run user actions in their handlers, or reset state by key or reducer transition. Load initial route data on the server. Use a callback ref for DOM work or useSyncExternalStore for a real external subscription with cleanup."
 
 function propertyName(node, computed) {
+  if (!node) return undefined
   if (!computed && node.type === "Identifier") return node.name
   if (node.type === "Literal" && typeof node.value === "string") return node.value
   if (node.type === "TemplateLiteral" && node.expressions.length === 0) return node.quasis[0].value.cooked
@@ -22,6 +23,30 @@ function unwrap(node) {
     node = node.expression
   }
   return node
+}
+
+function staysInModule(identifier) {
+  let node = identifier
+  let parent = node.parent
+  while (
+    parent &&
+    (unwrap(parent) === unwrap(node) || (parent.type === "ConditionalExpression" && parent.test !== node))
+  ) {
+    node = parent
+    parent = node.parent
+  }
+  if (parent?.type === "MemberExpression" && parent.object === node) return true
+  if (parent?.type === "VariableDeclarator" && parent.init === node) {
+    return (
+      parent.id.type === "ObjectPattern" ||
+      (parent.id.type === "Identifier" && parent.parent?.parent?.type !== "ExportNamedDeclaration")
+    )
+  }
+  return (
+    parent?.type === "AssignmentExpression" &&
+    parent.right === node &&
+    (parent.left.type === "Identifier" || parent.left.type === "ObjectPattern")
+  )
 }
 
 const noReactUseEffect = {
@@ -47,7 +72,7 @@ const noReactUseEffect = {
     }
 
     function isReactModuleLoad(node) {
-      if (node.type === "ImportExpression") return node.source.value === "react"
+      if (node.type === "ImportExpression") return propertyName(node.source, true) === "react"
       if (
         node.type !== "CallExpression" ||
         node.callee.type !== "Identifier" ||
@@ -56,7 +81,7 @@ const noReactUseEffect = {
         return false
       }
 
-      return node.arguments[0]?.value === "react" && !binding(node.callee)?.defs.length
+      return propertyName(node.arguments[0], true) === "react" && !binding(node.callee)?.defs.length
     }
 
     function isReactNamespace(candidate, seen = new Set()) {
@@ -120,9 +145,11 @@ const noReactUseEffect = {
       ExportNamedDeclaration(node) {
         if (node.source?.value !== "react" || node.exportKind === "type") return
         for (const specifier of node.specifiers) {
-          if (specifier.exportKind !== "type" && propertyName(specifier.local, false) === "useEffect") {
-            context.report({ node: specifier, messageId: "effect" })
-          }
+          if (specifier.exportKind === "type") continue
+          const name = propertyName(specifier.local, false)
+          if (name === "useEffect") context.report({ node: specifier, messageId: "effect" })
+          else if (name === "default" || specifier.type === "ExportNamespaceSpecifier")
+            context.report({ node: specifier, messageId: "moduleAccess" })
         }
       },
       ExportAllDeclaration(node) {
@@ -143,7 +170,7 @@ const noReactUseEffect = {
       },
       MemberExpression(node) {
         const name = propertyName(node.property, node.computed)
-        if (name !== "useEffect" && name !== undefined) return
+        if (name !== "useEffect" && name !== "default" && name !== undefined) return
         if (!isReactNamespace(node.object)) return
 
         context.report({ node: node.property, messageId: name === "useEffect" ? "effect" : "moduleAccess" })
@@ -153,6 +180,14 @@ const noReactUseEffect = {
       },
       AssignmentExpression(node) {
         reactDestructuring(node.left, node.right)
+      },
+      Identifier(node) {
+        if (node.parent.type.startsWith("Import")) return
+        if (staysInModule(node) || !isReactNamespace(node)) return
+        const reference = binding(node)?.references.find(({ identifier }) => identifier === node)
+        if (reference?.isRead() && reference.isValueReference !== false) {
+          context.report({ node, messageId: "moduleAccess" })
+        }
       },
     }
   },

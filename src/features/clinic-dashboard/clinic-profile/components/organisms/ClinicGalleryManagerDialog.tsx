@@ -153,33 +153,53 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const missingAltCount = model.items.filter((item) => !item.alt.trim()).length
   const saveDisabled = busy || model.conflict || !model.isDirty || missingAltCount > 0
 
-  const trackGalleryFocus = useCallback((heading: HTMLHeadingElement | null) => {
-    headingRef.current = heading
-    if (!heading) return
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const frame = requestAnimationFrame(() => heading.focus({ preventScroll: true }))
-    return () => {
-      headingRef.current = null
-      cancelAnimationFrame(frame)
-      pointerListenerCleanupRef.current?.()
-      if (autoScrollFrameRef.current !== undefined) cancelAnimationFrame(autoScrollFrameRef.current)
-      queueMicrotask(() => {
-        if (headingRef.current) return
-        openerRef.current?.focus()
-        knownItemIdsRef.current = undefined
-      })
-    }
+  const stopPointerAutoScroll = useCallback(() => {
+    if (autoScrollFrameRef.current === undefined) return
+    cancelAnimationFrame(autoScrollFrameRef.current)
+    autoScrollFrameRef.current = undefined
   }, [])
+  const clearPointerReorder = useCallback(() => {
+    const session = pointerReorderRef.current
+    pointerReorderRef.current = undefined
+    pointerListenerCleanupRef.current?.()
+    pointerListenerCleanupRef.current = undefined
+    stopPointerAutoScroll()
+    if (session?.handle.hasPointerCapture(session.pointerId)) {
+      session.handle.releasePointerCapture(session.pointerId)
+    }
+    if (session) setDraggedId(undefined)
+  }, [stopPointerAutoScroll])
+  const trackGalleryFocus = useCallback(
+    (heading: HTMLHeadingElement | null) => {
+      headingRef.current = heading
+      if (!heading) return
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const frame = requestAnimationFrame(() => heading.focus({ preventScroll: true }))
+      return () => {
+        headingRef.current = null
+        cancelAnimationFrame(frame)
+        clearPointerReorder()
+        queueMicrotask(() => {
+          if (headingRef.current) return
+          openerRef.current?.focus()
+          knownItemIdsRef.current = undefined
+        })
+      }
+    },
+    [clearPointerReorder],
+  )
   const announceGalleryUpdates = useCallback(
     (gallery: HTMLElement | null) => {
       if (!gallery) return
       const previous = knownItemIdsRef.current
-      const additions = previous
-        ? model.items.filter((item) => item.status === "draft" && !previous.has(item.id))
-        : []
+      if (!previous) {
+        knownItemIdsRef.current = new Set(model.items.map((item) => item.id))
+        return
+      }
+      const additions = model.items.filter((item) => item.status === "draft" && !previous.has(item.id))
+      for (const item of model.items) previous.add(item.id)
       if (additions.length > 0)
         toast.success(`${additions.length} image${additions.length === 1 ? "" : "s"} uploaded.`)
-      knownItemIdsRef.current = new Set(model.items.map((item) => item.id))
     },
     [model.items],
   )
@@ -224,12 +244,6 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
 
   const selectItem = (itemId: string) => {
     actions.select(itemId)
-  }
-
-  const stopPointerAutoScroll = () => {
-    if (autoScrollFrameRef.current === undefined) return
-    cancelAnimationFrame(autoScrollFrameRef.current)
-    autoScrollFrameRef.current = undefined
   }
 
   const reorderPointerAt = (clientX: number) => {
@@ -334,13 +348,7 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const finishPointerReorder = (event: PointerEvent, cancelled: boolean) => {
     const session = pointerReorderRef.current
     if (!session || session.pointerId !== event.pointerId) return
-    pointerReorderRef.current = undefined
-    pointerListenerCleanupRef.current?.()
-    pointerListenerCleanupRef.current = undefined
-    stopPointerAutoScroll()
-    if (session.handle.hasPointerCapture(event.pointerId)) {
-      session.handle.releasePointerCapture(event.pointerId)
-    }
+    clearPointerReorder()
     if (session.dragging) {
       event.preventDefault()
       const positionChanged = session.targetIndex !== session.initialIndex
@@ -351,7 +359,6 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
           : "",
       )
     }
-    setDraggedId(undefined)
   }
 
   const reorderWithKeyboard = (event: KeyboardEvent<HTMLButtonElement>, itemId: string, index: number) => {

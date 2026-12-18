@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useState, useSyncExternalStore } from "react"
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 import {
   nextNotificationExpiry,
   notificationRetryAt,
@@ -28,9 +28,13 @@ type NotificationSession = ClinicOwner &
     onDestinationOpen?: NotificationDestinationOpen
   }>
 
+function ownerKey({ principalId, clinicId, enabled }: ClinicOwner) {
+  return JSON.stringify([principalId, clinicId, enabled])
+}
+
 function createNotificationCenterStore(initialState: NotificationLoadState, initial: NotificationSession) {
   let config = initial
-  let previousOwner = `${config.principalId}:${config.clinicId}:${config.enabled}`
+  let previousOwner = ownerKey(config)
   let previousPrincipal = config.principalId
   let loadedExtent:
     Readonly<{ view: NotificationView; presentationId: string; occurredAt: string }> | undefined = undefined
@@ -160,8 +164,15 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
     pagination = next
     publish()
   }
-  function registerOwner({ principalId, clinicId, enabled }: ClinicOwner) {
-    const owner = `${principalId}:${clinicId}:${enabled}`
+  function abortRefresh() {
+    refreshAbort?.abort()
+    refreshAbort = undefined
+    refreshPending = false
+    refreshFollowUp = false
+  }
+  function registerOwner(next: ClinicOwner) {
+    const { principalId, clinicId, enabled } = next
+    const owner = ownerKey(next)
     if (!enabled) loadedExtent = undefined
     if (previousOwner === owner) return
     const previous = feed
@@ -182,10 +193,8 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
     previousOwner = owner
     generation += 1
     markGeneration += 1
-    refreshAbort?.abort()
+    abortRefresh()
     paginationAbort?.abort()
-    refreshPending = false
-    refreshFollowUp = false
     paginationPending = false
     pending = false
     blockAutomaticReads = false
@@ -433,8 +442,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
     pending = true
     const actionGeneration = ++markGeneration
     generation += 1
-    refreshAbort?.abort()
-    refreshPending = false
+    abortRefresh()
     paginationAbort?.abort()
     paginationPending = false
     setPagination({ status: "idle" })
@@ -596,8 +604,9 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
     })
     setPagination({ status: "idle" })
   }
-  function invalidatePagination() {
+  function invalidateReads() {
     generation += 1
+    abortRefresh()
     paginationAbort?.abort()
     paginationPending = false
     setPagination({ status: "idle" })
@@ -667,6 +676,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
   }
   let snapshot: ReturnType<typeof readModel> | undefined
   const initialSnapshot = readModel()
+  const loadingSnapshot = { ...initialSnapshot, unreadCount: undefined }
 
   function observe(next: NotificationSession, onChange: () => void) {
     const start = !mounted
@@ -686,7 +696,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
       window.addEventListener("online", resume)
     }
     if (start || changed) {
-      refreshAbort?.abort()
+      abortRefresh()
       refreshNotifications()
     }
     scheduleWake()
@@ -700,7 +710,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
         markGeneration += 1
         openingAbort?.abort()
         paginationAbort?.abort()
-        refreshAbort?.abort()
+        abortRefresh()
         window.clearTimeout(wakeTimer)
         window.clearInterval(refreshTimer)
         document.removeEventListener("visibilitychange", resume)
@@ -708,39 +718,61 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
       })
     }
   }
-  return {
-    actions: {
-      cancelOpening,
-      openItem,
-      selectView: (next: NotificationView) => {
-        if (next === view) return
-        blockAutomaticReads = false
-        invalidatePagination()
-        setView(next)
-        refreshAbort?.abort()
-        refreshNotifications()
-      },
-      retry: () => {
-        const retryAt = getMarkRetryAt()
-        if (
-          (retryAt !== undefined && retryAt > Date.now()) ||
-          (readRetryAt !== undefined && readRetryAt > Date.now())
-        )
-          return
-        blockAutomaticReads = false
-        invalidatePagination()
-        refreshNotifications()
-      },
-      loadMore,
-      markRead,
-      repeatMark: () => {
-        if (marking.status === "rejected" || marking.status === "unknown")
-          void markRead(marking.notificationIds)
-      },
+  const actions = {
+    cancelOpening,
+    openItem,
+    selectView: (next: NotificationView) => {
+      if (next === view) return
+      blockAutomaticReads = false
+      invalidateReads()
+      setView(next)
+      refreshNotifications()
     },
+    retry: () => {
+      const retryAt = getMarkRetryAt()
+      if (
+        (retryAt !== undefined && retryAt > Date.now()) ||
+        (readRetryAt !== undefined && readRetryAt > Date.now())
+      )
+        return
+      blockAutomaticReads = false
+      invalidateReads()
+      refreshNotifications()
+    },
+    loadMore,
+    markRead,
+    repeatMark: () => {
+      if (marking.status === "rejected" || marking.status === "unknown")
+        void markRead(marking.notificationIds)
+    },
+  }
+  function owns(scope: string) {
+    return config.enabled && previousOwner === scope
+  }
+  function actionsFor(scope: string) {
+    function owned<Args extends unknown[]>(action: (...args: Args) => void) {
+      return (...args: Args) => {
+        if (owns(scope)) action(...args)
+      }
+    }
+    function ownedAsync<Args extends unknown[]>(action: (...args: Args) => Promise<void>) {
+      return (...args: Args) => (owns(scope) ? action(...args) : Promise.resolve())
+    }
+    return {
+      cancelOpening: owned(actions.cancelOpening),
+      openItem: ownedAsync(actions.openItem),
+      selectView: owned(actions.selectView),
+      retry: owned(actions.retry),
+      loadMore: ownedAsync(actions.loadMore),
+      markRead: ownedAsync(actions.markRead),
+      repeatMark: owned(actions.repeatMark),
+    }
+  }
+  return {
+    actionsFor,
     observe,
-    getSnapshot: () => (snapshot ??= readModel()),
-    getServerSnapshot: () => initialSnapshot,
+    getSnapshot: (scope: string) => (owns(scope) ? (snapshot ??= readModel()) : loadingSnapshot),
+    getServerSnapshot: () => (initial.enabled ? initialSnapshot : loadingSnapshot),
   }
 }
 
@@ -754,6 +786,7 @@ export function useNotificationCenterController(
   const enabled = context?.enabled !== false
   const principalId = context?.principalId ?? "isolated"
   const clinicId = context?.clinicId ?? "isolated"
+  const scope = ownerKey({ principalId, clinicId, enabled })
   const [store] = useState(() =>
     createNotificationCenterStore(initialState, {
       commands,
@@ -769,9 +802,11 @@ export function useNotificationCenterController(
       store.observe({ commands, open, onDestinationOpen, principalId, clinicId, enabled }, onChange),
     [store, commands, open, onDestinationOpen, principalId, clinicId, enabled],
   )
-  const model = useSyncExternalStore(subscribe, store.getSnapshot, store.getServerSnapshot)
+  const getSnapshot = useCallback(() => store.getSnapshot(scope), [scope, store])
+  const model = useSyncExternalStore(subscribe, getSnapshot, store.getServerSnapshot)
+  const actions = useMemo(() => store.actionsFor(scope), [scope, store])
   return {
     model,
-    actions: { ...store.actions, openItem: onDestinationOpen ? store.actions.openItem : undefined },
+    actions: { ...actions, openItem: onDestinationOpen ? actions.openItem : undefined },
   }
 }

@@ -45,9 +45,9 @@ export function DoctorDirectory({
 }: DoctorDirectoryProps) {
   const generation = useRef(0)
   const activeCommands = useRef<DoctorProfileCommands | undefined>(undefined)
-  const attachDirectoryHeading = useCallback(
-    (heading: HTMLHeadingElement | null) => {
-      if (!heading) return
+  const attachDirectory = useCallback(
+    (directory: HTMLElement | null) => {
+      if (!directory) return
       const token = generation.current + 1
       activeCommands.current = commands
       generation.current = token
@@ -99,14 +99,10 @@ export function DoctorDirectory({
 
   return (
     <>
-      <Card aria-labelledby="doctor-directory-heading">
+      <Card aria-labelledby="doctor-directory-heading" ref={attachDirectory}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-5">
           <div>
-            <h2
-              className="text-xl font-bold text-[var(--secondary)]"
-              id="doctor-directory-heading"
-              ref={attachDirectoryHeading}
-            >
+            <h2 className="text-xl font-bold text-[var(--secondary)]" id="doctor-directory-heading">
               Doctors
             </h2>
             <p className="mt-1 text-sm text-[var(--foreground)]">
