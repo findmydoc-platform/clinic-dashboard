@@ -20,7 +20,9 @@ export function SupportRequestDialog({ onOpenChange, open, send }: SupportReques
   const accepted = result?.status === "accepted"
   const focusDoneButton = useCallback(
     (button: HTMLButtonElement | null) => {
-      if (open) button?.focus()
+      if (!button || !open) return
+      const frame = requestAnimationFrame(() => button.focus())
+      return () => cancelAnimationFrame(frame)
     },
     [open],
   )

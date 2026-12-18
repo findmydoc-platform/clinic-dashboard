@@ -64,6 +64,7 @@ export function ReviewsScreen({
   openingRequest,
   screenRef,
   headingRef,
+  listHeaderRef,
   onOpeningResult,
   onExactReviewClose,
   onNavigationRequestChange,
@@ -73,13 +74,14 @@ export function ReviewsScreen({
   openingRequest?: ReviewOpeningRequest
   screenRef?: Ref<HTMLDivElement>
   headingRef?: Ref<HTMLHeadingElement>
+  listHeaderRef?: Ref<HTMLDivElement>
   onOpeningResult?: (result: ReviewOpeningResult) => void
   onExactReviewClose?: () => void
   onNavigationRequestChange?: NavigationRegistration
 }>) {
   return (
     <div ref={screenRef} className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div ref={listHeaderRef} className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <PageHeading
           data-reviews-heading
           ref={headingRef}

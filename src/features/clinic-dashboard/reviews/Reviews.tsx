@@ -55,26 +55,38 @@ export function Reviews({
     },
     [attachReviewWorkspace],
   )
+  const reviewReader = useRef(loadExactReview)
+  const bindReviewReader = useCallback(
+    (listHeader: HTMLDivElement | null) => {
+      if (listHeader) reviewReader.current = loadExactReview
+    },
+    [loadExactReview],
+  )
   const loadRequestedReview = useCallback(
     (screen: HTMLDivElement | null) => {
       if (!screen || !openingRequest || !isActive) return
       const abort = new AbortController()
-      void loadExactReview(openingRequest.reviewId, abort.signal).then((loaded) => {
-        if (abort.signal.aborted) return
-        if (loaded) setLoadedOpening(openingRequest)
-        else
-          onOpeningResult?.({
-            requestId: openingRequest.requestId,
-            reviewId: openingRequest.reviewId,
-            status: "unavailable",
-          })
-      })
+      void Promise.resolve()
+        .then(() => {
+          if (abort.signal.aborted) return false
+          return reviewReader.current(openingRequest.reviewId, abort.signal)
+        })
+        .then((loaded) => {
+          if (abort.signal.aborted) return
+          if (loaded) setLoadedOpening(openingRequest)
+          else
+            onOpeningResult?.({
+              requestId: openingRequest.requestId,
+              reviewId: openingRequest.reviewId,
+              status: "unavailable",
+            })
+        })
       return () => {
         abort.abort()
         cancelExactReviewRead()
       }
     },
-    [openingRequest, isActive, onOpeningResult, loadExactReview, cancelExactReviewRead],
+    [openingRequest, isActive, onOpeningResult, cancelExactReviewRead],
   )
   const closeExactReview = () => {
     controller.closeExactReview()
@@ -137,6 +149,7 @@ export function Reviews({
     <div ref={bindWorkspace}>
       <ReviewsScreen
         headingRef={focusRequestedReview}
+        listHeaderRef={bindReviewReader}
         screenRef={loadRequestedReview}
         actions={controller.actions}
         model={controller.model}
