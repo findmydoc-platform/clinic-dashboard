@@ -197,6 +197,14 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
     [model.selected],
   )
 
+  const attachGalleryRegion = useCallback(
+    (gallery: HTMLElement | null) => {
+      announceGalleryUpdates(gallery)
+      return focusAfterRemoval(gallery)
+    },
+    [announceGalleryUpdates, focusAfterRemoval],
+  )
+
   const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.currentTarget.files ?? [])]
     event.currentTarget.value = ""
@@ -360,7 +368,7 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
     <>
       {model.open ? (
         <section
-          ref={announceGalleryUpdates}
+          ref={attachGalleryRegion}
           aria-labelledby="clinic-gallery-title"
           className="grid gap-5 pb-20 sm:pb-0"
         >
@@ -479,7 +487,6 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
 
           {failedUploads.length > 0 ? (
             <section
-              ref={focusAfterRemoval}
               aria-labelledby="failed-uploads-title"
               className="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4"
             >
