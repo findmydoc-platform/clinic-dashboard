@@ -182,7 +182,12 @@ const noReactUseEffect = {
         reactDestructuring(node.left, node.right)
       },
       Identifier(node) {
-        if (node.parent.type.startsWith("Import")) return
+        if (
+          node.parent.type.startsWith("Import") ||
+          node.parent.type === "TSTypeQuery" ||
+          node.parent.type === "TSQualifiedName"
+        )
+          return
         if (staysInModule(node) || !isReactNamespace(node)) return
         const reference = binding(node)?.references.find(({ identifier }) => identifier === node)
         if (reference?.isRead() && reference.isValueReference !== false) {
