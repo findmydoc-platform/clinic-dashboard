@@ -1,5 +1,5 @@
 "use client"
-import { useCallback } from "react"
+import { useCallback, useRef } from "react"
 import { CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
@@ -18,14 +18,11 @@ export function SupportRequestDialog({ onOpenChange, open, send }: SupportReques
   const { actions, guardSubmission, model, refs } = useSupportRequestController(send)
   const { errors, isSubmitting, request, result } = model
   const accepted = result?.status === "accepted"
-  const focusDoneButton = useCallback(
-    (button: HTMLButtonElement | null) => {
-      if (!button || !open) return
-      const frame = requestAnimationFrame(() => button.focus())
-      return () => cancelAnimationFrame(frame)
-    },
-    [open],
-  )
+  const doneButton = useRef<HTMLButtonElement>(null)
+  const focusDoneButton = useCallback((button: HTMLButtonElement | null) => {
+    doneButton.current = button
+    if (button?.closest("dialog")?.open) button.focus()
+  }, [])
   const close = () => {
     if (!isSubmitting) actions.reset()
     onOpenChange(false)
@@ -34,6 +31,7 @@ export function SupportRequestDialog({ onOpenChange, open, send }: SupportReques
     <Modal
       title="Contact support"
       description="Send a support request for your active clinic. Replies go to your account email."
+      initialFocusRef={accepted ? doneButton : undefined}
       open={open}
       onOpenChange={(next) => {
         if (!next) close()

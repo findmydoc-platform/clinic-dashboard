@@ -154,12 +154,9 @@ export function NotificationCenterPanel({
         restoredSelection.current === markedSelection
       )
         return
-      const frame = requestAnimationFrame(() => {
-        restoredSelection.current = markedSelection
-        if (document.activeElement === document.body)
-          (model.view === "unread" ? unreadRef : allRef).current?.focus()
-      })
-      return () => cancelAnimationFrame(frame)
+      restoredSelection.current = markedSelection
+      if (document.activeElement === document.body)
+        (model.view === "unread" ? unreadRef : allRef).current?.focus()
     },
     [open, marking.status, markedSelection, hasReadyFeed, model.view],
   )

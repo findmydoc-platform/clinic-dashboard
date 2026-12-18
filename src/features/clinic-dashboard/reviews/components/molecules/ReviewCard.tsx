@@ -1,4 +1,5 @@
 import { FileClock, Flag, MessageSquareReply, ShieldCheck } from "lucide-react"
+import type { Ref } from "react"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -14,6 +15,7 @@ import {
 
 type Props = Readonly<{
   accessibleLabel?: string
+  focusRef?: Ref<HTMLElement>
   onAppealOpen: (reviewId: string) => void
   onHistoryOpen: (reviewId: string) => void
   onResponseOpen: (reviewId: string) => void
@@ -29,6 +31,7 @@ function formatDate(value: string) {
 
 export function ReviewCard({
   accessibleLabel,
+  focusRef,
   onAppealOpen,
   onHistoryOpen,
   onResponseOpen,
@@ -43,6 +46,7 @@ export function ReviewCard({
       aria-label={accessibleLabel ?? `Review by ${review.author}, ${review.treatment.label}`}
       className="p-5 sm:p-6"
       data-review-id={review.id}
+      ref={focusRef}
       tabIndex={-1}
     >
       <div className="flex items-start justify-between gap-4">

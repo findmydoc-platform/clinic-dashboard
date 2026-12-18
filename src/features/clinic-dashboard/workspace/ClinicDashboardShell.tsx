@@ -79,23 +79,7 @@ export function ClinicDashboardShell({
     },
     [activeSection, onVisibleSection],
   )
-  const supportRequestFrameRef = useRef<number | null>(null)
-
-  const cancelSupportFocusOnDetach = useCallback(
-    (shell: HTMLDivElement | null) => {
-      if (!shell) return
-      const detachWorkspace: unknown = workspaceRef?.(shell)
-      return () => {
-        if (typeof detachWorkspace === "function") detachWorkspace()
-        else workspaceRef?.(null)
-        if (supportRequestFrameRef.current !== null) {
-          cancelAnimationFrame(supportRequestFrameRef.current)
-          supportRequestFrameRef.current = null
-        }
-      }
-    },
-    [workspaceRef],
-  )
+  const pendingSupport = useRef(false)
 
   const selectSection = (section: ClinicDashboardSection) => {
     onSectionSelect(section)
@@ -104,18 +88,15 @@ export function ClinicDashboardShell({
   const openMobileSupport = () => {
     if (!onSupportRequest) return
 
+    pendingSupport.current = true
     setMobileNavigationOpen(false)
-    supportRequestFrameRef.current = requestAnimationFrame(() => {
-      supportRequestFrameRef.current = null
-      onSupportRequest()
-    })
   }
 
   return (
     <div
       className="min-h-dvh bg-[var(--canvas)] text-[var(--foreground)]"
       data-clinic-dashboard-root
-      ref={cancelSupportFocusOnDetach}
+      ref={workspaceRef}
     >
       <a
         className="fixed top-3 left-3 z-[100] -translate-y-24 rounded-md bg-[var(--background)] px-4 py-2 font-bold text-[var(--secondary)] shadow-lg transition-transform focus:translate-y-0 focus:ring-2 focus:ring-[var(--ring)] focus:outline-none"
@@ -153,6 +134,11 @@ export function ClinicDashboardShell({
       </aside>
 
       <Modal
+        onAfterClose={() => {
+          if (!pendingSupport.current) return
+          pendingSupport.current = false
+          onSupportRequest?.()
+        }}
         onOpenChange={setMobileNavigationOpen}
         open={mobileNavigationOpen}
         side="left"
@@ -186,7 +172,10 @@ export function ClinicDashboardShell({
               aria-haspopup="dialog"
               aria-label="Open navigation"
               className="min-h-11 min-w-11 md:hidden"
-              onClick={() => setMobileNavigationOpen(true)}
+              onClick={() => {
+                pendingSupport.current = false
+                setMobileNavigationOpen(true)
+              }}
               ref={navigationTriggerRef}
               size="icon"
               variant="ghost"

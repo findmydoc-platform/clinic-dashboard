@@ -7,8 +7,7 @@ import type { ClinicAccessRecoveryModel } from "../../model/clinic-access-recove
 
 function focusRecoveryHeading(heading: HTMLHeadingElement | null) {
   if (!heading) return
-  const frame = requestAnimationFrame(() => heading.focus({ preventScroll: true }))
-  return () => cancelAnimationFrame(frame)
+  heading.focus({ preventScroll: true })
 }
 
 export function ClinicAccessRecoveryScreen({

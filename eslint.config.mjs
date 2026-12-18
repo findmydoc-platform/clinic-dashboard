@@ -1,4 +1,5 @@
 import noReactUseEffect from "./scripts/eslint/no-react-use-effect.mjs"
+import restrictNativeTimers from "./scripts/eslint/restrict-native-timers.mjs"
 import { defineConfig, globalIgnores } from "eslint/config"
 import nextVitals from "eslint-config-next/core-web-vitals"
 
@@ -101,7 +102,48 @@ const modelGlobalThisRestrictions = [
   },
 ]
 
+const nativeTimerOwners = [
+  {
+    files: [
+      "src/features/clinic-dashboard/support/browser/support-api.ts",
+      "src/features/clinic-dashboard/support/server/workspace-smtp.ts",
+      "src/telemetry/server.ts",
+    ],
+    rules: { "findmydoc/restrict-native-timers": ["error", { allowDirectCalls: ["setTimeout"] }] },
+  },
+  {
+    files: ["src/features/clinic-dashboard/dashboard/hooks/useDashboardWorkloadController.ts"],
+    rules: { "findmydoc/restrict-native-timers": ["error", { allowDirectCalls: ["setInterval"] }] },
+  },
+  {
+    files: [
+      "src/components/ui/dropdown-menu.tsx",
+      "src/features/clinic-dashboard/clinic-profile/components/organisms/ClinicGalleryManagerDialog.tsx",
+      "src/features/clinic-dashboard/workspace/browser/clinic-history-departure.ts",
+    ],
+    rules: { "findmydoc/restrict-native-timers": ["error", { allowDirectCalls: ["requestAnimationFrame"] }] },
+  },
+  {
+    files: [
+      "src/features/clinic-dashboard/messages/hooks/useInquiryQueueController.ts",
+      "src/features/clinic-dashboard/notifications/hooks/useNotificationCenterController.ts",
+    ],
+    rules: {
+      "findmydoc/restrict-native-timers": ["error", { allowDirectCalls: ["setTimeout", "setInterval"] }],
+    },
+  },
+]
+
 export default defineConfig([
+  {
+    files: ["src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+    ignores: [
+      "src/**/{__fixtures__,__mocks__,__tests__,fixtures,generated,migrations,stories,testing}/**",
+      "src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+    ],
+    rules: { "findmydoc/restrict-native-timers": "error" },
+  },
+  ...nativeTimerOwners,
   ...nextVitals,
   globalIgnores([
     ".next/**",
@@ -124,7 +166,11 @@ export default defineConfig([
   {
     files: ["**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
     linterOptions: { noInlineConfig: true },
-    plugins: { findmydoc: { rules: { "no-react-use-effect": noReactUseEffect } } },
+    plugins: {
+      findmydoc: {
+        rules: { "no-react-use-effect": noReactUseEffect, "restrict-native-timers": restrictNativeTimers },
+      },
+    },
     rules: {
       "findmydoc/no-react-use-effect": "error",
       "no-restricted-syntax": ["error", noCodeComments],

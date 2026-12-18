@@ -353,7 +353,7 @@ export function DoctorProfileDialog({
     if (Object.keys(validationErrors).length > 0) {
       setShowValidation(true)
       setStatusMessage("Review the highlighted fields.")
-      requestAnimationFrame(focusFirstInvalidField)
+      focusFirstInvalidField()
       return
     }
 

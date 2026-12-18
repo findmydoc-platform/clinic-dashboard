@@ -174,10 +174,9 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
       headingRef.current = heading
       if (!heading) return
       openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      const frame = requestAnimationFrame(() => heading.focus({ preventScroll: true }))
+      heading.focus({ preventScroll: true })
       return () => {
         headingRef.current = null
-        cancelAnimationFrame(frame)
         clearPointerReorder()
         queueMicrotask(() => {
           if (headingRef.current) return
@@ -206,13 +205,9 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const focusAfterRemoval = useCallback(
     (gallery: HTMLElement | null) => {
       if (!gallery || !focusAfterRemovalRef.current) return
-      const frame = requestAnimationFrame(() => {
-        if (!focusAfterRemovalRef.current) return
-        focusAfterRemovalRef.current = false
-        if (model.selected) selectedActionsRef.current?.focus({ preventScroll: true })
-        else headingRef.current?.focus({ preventScroll: true })
-      })
-      return () => cancelAnimationFrame(frame)
+      focusAfterRemovalRef.current = false
+      if (model.selected) selectedActionsRef.current?.focus({ preventScroll: true })
+      else headingRef.current?.focus({ preventScroll: true })
     },
     [model.selected],
   )

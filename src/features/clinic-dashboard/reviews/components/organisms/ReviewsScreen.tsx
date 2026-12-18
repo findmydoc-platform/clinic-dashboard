@@ -64,6 +64,8 @@ export function ReviewsScreen({
   openingRequest,
   screenRef,
   headingRef,
+  focusedReviewId,
+  reviewCardRef,
   onOpeningResult,
   onExactReviewClose,
   onNavigationRequestChange,
@@ -73,6 +75,8 @@ export function ReviewsScreen({
   openingRequest?: ReviewOpeningRequest
   screenRef?: Ref<HTMLDivElement>
   headingRef?: Ref<HTMLHeadingElement>
+  focusedReviewId?: string
+  reviewCardRef?: Ref<HTMLElement>
   onOpeningResult?: (result: ReviewOpeningResult) => void
   onExactReviewClose?: () => void
   onNavigationRequestChange?: NavigationRegistration
@@ -166,6 +170,7 @@ export function ReviewsScreen({
                   ? `Review by ${review.author}, ${review.treatment.label}, item ${index + 1}`
                   : undefined
               }
+              focusRef={review.id === focusedReviewId ? reviewCardRef : undefined}
               key={review.id}
               onAppealOpen={actions.openReviewAppeal}
               onHistoryOpen={actions.openReviewHistory}

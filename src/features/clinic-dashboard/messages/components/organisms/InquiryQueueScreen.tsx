@@ -1019,6 +1019,7 @@ export function InquiryQueueScreen({
 }: InquiryQueueScreenProps) {
   const inquiryRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const listHeadingRef = useRef<HTMLHeadingElement>(null)
+  const pendingListFocus = useRef<{ inquiryId?: string | null } | undefined>(undefined)
 
   const displayedRequestRef = useRef<string | undefined>(undefined)
   const focusOpenedInquiry = useCallback(
@@ -1031,30 +1032,27 @@ export function InquiryQueueScreen({
         model.selectedInquiry?.id !== openingRequest.inquiryId
       )
         return
-      const frame = requestAnimationFrame(() => {
-        if (!heading.isConnected || heading.getClientRects().length === 0) return
-        const anchor = openingRequest.anchor
-        const matchingMessage =
-          anchor?.kind === "message" &&
-          model.selectedInquiry?.timeline.some(
-            (item) => item.kind === "external-message" && item.id === anchor.id,
-          )
-        const target = matchingMessage
-          ? heading
-              .closest("section")
-              ?.querySelector<HTMLElement>(`[data-inquiry-message-id="${CSS.escape(anchor.id)}"]`)
-          : undefined
-        const focusTarget = target ?? heading
-        focusTarget.focus()
-        if (document.activeElement !== focusTarget) return
-        displayedRequestRef.current = openingRequest.requestId
-        onOpeningResult?.({
-          requestId: openingRequest.requestId,
-          inquiryId: openingRequest.inquiryId,
-          status: "displayed",
-        })
+      if (!heading.isConnected || heading.getClientRects().length === 0) return
+      const anchor = openingRequest.anchor
+      const matchingMessage =
+        anchor?.kind === "message" &&
+        model.selectedInquiry?.timeline.some(
+          (item) => item.kind === "external-message" && item.id === anchor.id,
+        )
+      const target = matchingMessage
+        ? heading
+            .closest("section")
+            ?.querySelector<HTMLElement>(`[data-inquiry-message-id="${CSS.escape(anchor.id)}"]`)
+        : undefined
+      const focusTarget = target ?? heading
+      focusTarget.focus()
+      if (document.activeElement !== focusTarget) return
+      displayedRequestRef.current = openingRequest.requestId
+      onOpeningResult?.({
+        requestId: openingRequest.requestId,
+        inquiryId: openingRequest.inquiryId,
+        status: "displayed",
       })
-      return () => cancelAnimationFrame(frame)
     },
     [openingRequest, model.detailStatus, model.selectedInquiry, onOpeningResult],
   )
@@ -1062,38 +1060,49 @@ export function InquiryQueueScreen({
   const focusList = useCallback(
     (heading: HTMLHeadingElement | null) => {
       listHeadingRef.current = heading
-      if (!heading || !focusHeading || (focusInquiryId && model.detailStatus !== "ready")) return
-      const frame = requestAnimationFrame(() => {
+      if (!heading) return
+      if (!pendingListFocus.current && focusHeading && (!focusInquiryId || model.detailStatus === "ready")) {
         heading.focus()
         onFocusHandled?.()
-      })
+      }
       return () => {
         listHeadingRef.current = null
-        cancelAnimationFrame(frame)
       }
     },
     [focusHeading, focusInquiryId, model.detailStatus, onFocusHandled],
   )
+  const attachList = useCallback(
+    (list: HTMLElement | null) => {
+      if (!list) return
+      const detachList = listRef?.(list)
+      const pending = pendingListFocus.current
+      if (pending && !model.mobileDetailOpen) {
+        pendingListFocus.current = undefined
+        const item = pending.inquiryId ? inquiryRefs.current[pending.inquiryId] : undefined
+        const target = item ?? listHeadingRef.current
+        target?.focus()
+      }
+      return () => {
+        if (typeof detachList === "function") detachList()
+        else listRef?.(null)
+      }
+    },
+    [listRef, model.mobileDetailOpen],
+  )
   const focusDetail = useCallback(
     (heading: HTMLHeadingElement | null) => {
       if (!heading) return
-      const cancelOpeningFocus = focusOpenedInquiry(heading)
+      focusOpenedInquiry(heading)
       if (
         focusHeading ||
         !focusInquiryId ||
         model.detailStatus !== "ready" ||
         focusInquiryId !== model.selectedInquiry?.id
       ) {
-        return cancelOpeningFocus
+        return
       }
-      const frame = requestAnimationFrame(() => {
-        heading.focus()
-        onFocusHandled?.()
-      })
-      return () => {
-        cancelOpeningFocus?.()
-        cancelAnimationFrame(frame)
-      }
+      heading.focus()
+      onFocusHandled?.()
     },
     [
       focusHeading,
@@ -1106,13 +1115,8 @@ export function InquiryQueueScreen({
   )
 
   const returnToInquiryList = () => {
-    const inquiryId = model.selectedInquiryId
+    pendingListFocus.current = { inquiryId: model.selectedInquiryId }
     actions.onMobileBack()
-    requestAnimationFrame(() => {
-      const inquiryItem = inquiryId ? inquiryRefs.current[inquiryId] : undefined
-      const focusTarget = inquiryItem ?? listHeadingRef.current
-      focusTarget?.focus()
-    })
   }
 
   const showMobileDetail = model.mobileDetailOpen
@@ -1123,7 +1127,7 @@ export function InquiryQueueScreen({
       className="grid h-[calc(100dvh-4rem)] min-h-[40rem] overflow-hidden bg-[var(--background)] xl:grid-cols-[20.5rem_minmax(0,1fr)] 2xl:grid-cols-[24rem_minmax(0,1fr)]"
     >
       <QueuePane
-        listRef={listRef}
+        listRef={attachList}
         actions={actions}
         headingRef={focusList}
         restoreListHeading={() => listHeadingRef.current?.focus()}
