@@ -38,6 +38,7 @@ import type { ClinicGalleryMedia } from "../../model/clinic-gallery"
 
 type ClinicGalleryManagerDialogProps = Readonly<{
   controller: Pick<ReturnType<typeof useClinicGalleryController>, "actions" | "model">
+  triggerRef: RefObject<HTMLButtonElement | null>
 }>
 
 type PointerReorderSession = {
@@ -130,7 +131,7 @@ function SelectedImageActionsMenu({
   )
 }
 
-export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerDialogProps) {
+export function ClinicGalleryManagerDialog({ controller, triggerRef }: ClinicGalleryManagerDialogProps) {
   const { actions, model } = controller
   const [draggedId, setDraggedId] = useState<string>()
   const [reorderAnnouncement, setReorderAnnouncement] = useState("")
@@ -142,7 +143,6 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const pointerReorderRef = useRef<PointerReorderSession | undefined>(undefined)
   const selectedActionsRef = useRef<HTMLButtonElement>(null)
   const focusAfterRemovalRef = useRef(false)
-  const openerRef = useRef<HTMLElement | null>(null)
   const knownItemIdsRef = useRef<Set<string> | undefined>(undefined)
   const busy = model.operation !== "idle"
   const selectedIndex = model.selected ? model.items.findIndex((item) => item.id === model.selected?.id) : -1
@@ -173,20 +173,18 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
     (heading: HTMLHeadingElement | null) => {
       headingRef.current = heading
       if (!heading) return
-      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      const frame = requestAnimationFrame(() => heading.focus({ preventScroll: true }))
+      heading.focus({ preventScroll: true })
       return () => {
         headingRef.current = null
-        cancelAnimationFrame(frame)
         clearPointerReorder()
         queueMicrotask(() => {
           if (headingRef.current) return
-          openerRef.current?.focus()
+          triggerRef.current?.focus()
           knownItemIdsRef.current = undefined
         })
       }
     },
-    [clearPointerReorder],
+    [clearPointerReorder, triggerRef],
   )
   const announceGalleryUpdates = useCallback(
     (gallery: HTMLElement | null) => {
@@ -206,13 +204,9 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const focusAfterRemoval = useCallback(
     (gallery: HTMLElement | null) => {
       if (!gallery || !focusAfterRemovalRef.current) return
-      const frame = requestAnimationFrame(() => {
-        if (!focusAfterRemovalRef.current) return
-        focusAfterRemovalRef.current = false
-        if (model.selected) selectedActionsRef.current?.focus({ preventScroll: true })
-        else headingRef.current?.focus({ preventScroll: true })
-      })
-      return () => cancelAnimationFrame(frame)
+      focusAfterRemovalRef.current = false
+      if (model.selected) selectedActionsRef.current?.focus({ preventScroll: true })
+      else headingRef.current?.focus({ preventScroll: true })
     },
     [model.selected],
   )

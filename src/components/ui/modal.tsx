@@ -13,6 +13,7 @@ type ModalProps = Readonly<{
   footerClassName?: string
   headerMeta?: ReactNode
   initialFocusRef?: RefObject<HTMLElement | null>
+  onAfterClose?: () => void
   onOpenChange: (open: boolean) => void
   open: boolean
   role?: "dialog" | "alertdialog"
@@ -32,6 +33,7 @@ export function Modal({
   headerMeta,
   initialFocusRef,
   onOpenChange,
+  onAfterClose,
   open,
   panelClassName,
   dialogRef: forwardedDialogRef,
@@ -92,7 +94,9 @@ export function Modal({
         onOpenChange(false)
       }}
       onClose={(event) => {
-        if (open && !event.currentTarget.open) onOpenChange(false)
+        if (event.currentTarget.open || !event.currentTarget.isConnected) return
+        if (open) onOpenChange(false)
+        onAfterClose?.()
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return

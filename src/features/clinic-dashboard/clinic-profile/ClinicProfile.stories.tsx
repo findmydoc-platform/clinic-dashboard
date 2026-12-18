@@ -169,6 +169,9 @@ export const GalleryDestination: Story = {
     const page = within(canvasElement)
     await waitFor(() => expect(page.getByRole("heading", { name: "Manage gallery" })).toHaveFocus())
     await expect(args.onFocusHandled).toHaveBeenCalledOnce()
+    await userEvent.click(page.getByRole("button", { name: "Back to profile" }))
+    const launcher = await page.findByRole("button", { name: "Manage gallery" })
+    await waitFor(() => expect(launcher).toHaveFocus())
   },
 }
 
@@ -445,6 +448,26 @@ export const SaveConflict: Story = {
     await userEvent.click(page.getByRole("button", { name: "Save draft" }))
     await expect(page.getByText("Profile changed elsewhere")).toBeVisible()
     await expect(page.getByRole("button", { name: "Reload latest" })).toBeVisible()
+  },
+}
+
+const publishConflictCommands = {
+  ...createClinicProfileSourceCommandsFixture(clinicProfileSourceDraftFixture),
+  publishDraft: async () => {
+    throw new ClinicProfileSourceCommandError("conflict", "Changed elsewhere.")
+  },
+} satisfies ClinicProfileSourceCommands
+
+export const PublishConflictReturnsFocus: Story = {
+  args: { sourceSnapshot: clinicProfileSourceDraftFixture, sourceCommands: publishConflictCommands },
+  render: (args) => <ClinicProfileProvidedSourceCommandsStoryFixture {...args} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole("button", { name: "Review & publish" }))
+    const dialog = page.getByRole("dialog", { name: "Review and publish" })
+    await userEvent.click(within(dialog).getByRole("button", { name: "Publish changes" }))
+    const reloadLatest = await page.findByRole("button", { name: "Reload latest" })
+    await waitFor(() => expect(reloadLatest).toHaveFocus())
   },
 }
 

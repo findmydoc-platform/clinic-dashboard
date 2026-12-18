@@ -86,11 +86,11 @@ export function AccountMenu({
           className="w-[calc(100vw-2rem)] max-w-60 p-0 sm:w-60"
           onCloseAutoFocus={(event) => {
             if (!shouldFocusSignOutErrorRef.current) return
+            const error = signOutErrorRef.current
+            if (!error) return
             event.preventDefault()
-            requestAnimationFrame(() => {
-              shouldFocusSignOutErrorRef.current = false
-              signOutErrorRef.current?.focus()
-            })
+            shouldFocusSignOutErrorRef.current = false
+            error.focus()
           }}
         >
           <div className="px-4 py-3">

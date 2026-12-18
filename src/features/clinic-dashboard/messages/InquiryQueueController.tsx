@@ -71,14 +71,7 @@ export function InquiryQueue({
     enterOpenInventory()
   }, [listEntryRequest, enterOpenInventory])
   const [departureOpen, setDepartureOpen] = useState(false)
-  const focusDepartureCancel = useCallback(
-    (button: HTMLButtonElement | null) => {
-      if (!button || !departureOpen) return
-      const frame = requestAnimationFrame(() => button.focus())
-      return () => cancelAnimationFrame(frame)
-    },
-    [departureOpen],
-  )
+  const keepEditingButton = useRef<HTMLButtonElement>(null)
   const pendingDeparture = useRef<{ continuation: () => void; onCancel?: () => void } | undefined>(undefined)
   const cancelDeparture = useCallback(() => {
     const pending = pendingDeparture.current
@@ -214,6 +207,7 @@ export function InquiryQueue({
         onOpeningResult={onOpeningResult}
       />
       <AlertDialog
+        initialFocus={keepEditingButton}
         open={departureOpen}
         onOpenChange={(open) => {
           if (!open) cancelDeparture()
@@ -222,7 +216,7 @@ export function InquiryQueue({
         description="Unsent replies, internal notes and pending attachments belong to the current clinic. Stay to finish them, or discard them before continuing."
         actions={
           <>
-            <Button ref={focusDepartureCancel} onClick={cancelDeparture} variant="outline">
+            <Button ref={keepEditingButton} onClick={cancelDeparture} variant="outline">
               Keep editing
             </Button>
             <Button onClick={discardAndContinue} variant="destructive">

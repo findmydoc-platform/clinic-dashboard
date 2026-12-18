@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { StrictMode, useMemo, useRef } from "react"
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test"
 import { Button } from "@/components/ui/button"
@@ -88,12 +88,15 @@ function GalleryStory({
     initialSnapshot: startingSnapshot,
     management,
   })
+  const galleryTriggerRef = useRef<HTMLButtonElement>(null)
   return (
     <div ref={attachGalleryWorkspace} className="min-h-dvh bg-[var(--canvas)] p-4 sm:p-6 lg:p-8">
       {!controller.model.open ? (
-        <Button onClick={controller.actions.openGallery}>Open gallery manager</Button>
+        <Button onClick={controller.actions.openGallery} ref={galleryTriggerRef}>
+          Open gallery manager
+        </Button>
       ) : null}
-      <ClinicGalleryManagerDialog controller={controller} />
+      <ClinicGalleryManagerDialog controller={controller} triggerRef={galleryTriggerRef} />
     </div>
   )
 }
@@ -125,6 +128,22 @@ export const ImageInspector: Story = {
     await expect(within(gallery).getByRole("textbox", { name: /Alt text/ })).toHaveValue(
       "Berlin Health Clinic reception",
     )
+  },
+}
+
+export const ClosingReturnsFocus: Story = {
+  render: (args) => (
+    <StrictMode>
+      <GalleryStory {...args} />
+    </StrictMode>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole("button", { name: "Open gallery manager" }))
+    const gallery = getGallery(canvasElement.ownerDocument.body)
+    await userEvent.click(within(gallery).getByRole("button", { name: "Back to profile" }))
+    const launcher = await page.findByRole("button", { name: "Open gallery manager" })
+    await waitFor(() => expect(launcher).toHaveFocus())
   },
 }
 

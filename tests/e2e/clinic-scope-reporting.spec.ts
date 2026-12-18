@@ -516,26 +516,26 @@ test("binds workload browser reads to the current session and selected clinic", 
   await setClinicSet(context, baseURL!, "many")
   const inquiryPath = (clinic: string) => `/api/dashboard/clinics/${clinic}/inquiries/open-inventory`
   const reviewPath = (clinic: string) => `/api/dashboard/clinics/${clinic}/reviews/workload`
-  const firstInquiry = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === inquiryPath("controlled-clinic"),
-  )
-  const firstReview = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === reviewPath("controlled-clinic"),
-  )
-  await signIn(page)
-  const assertBoundResult = async (
-    inquiryResponse: Awaited<typeof firstInquiry>,
-    reviewResponse: Awaited<typeof firstReview>,
-  ) => {
-    for (const response of [inquiryResponse, reviewResponse]) {
-      expect(response.status()).toBe(200)
-      expect(response.request().method()).toBe("GET")
-      expect(new URL(response.url()).search).toBe("")
-      expect(response.headers()["cache-control"]).toContain("private")
-      expect(response.headers()["cache-control"]).toContain("no-store")
-    }
-    const inquiry = await inquiryResponse.json()
-    const workload = await reviewResponse.json()
+  const readWorkload = async (path: string) => {
+    const request = await page.waitForEvent(
+      "requestfinished",
+      (candidate) => new URL(candidate.url()).pathname === path,
+    )
+    const response = await request.response()
+    if (!response) throw new Error("The finished workload request has no response.")
+    expect(response.status()).toBe(200)
+    expect(request.method()).toBe("GET")
+    expect(new URL(response.url()).search).toBe("")
+    expect(response.headers()["cache-control"]).toContain("private")
+    expect(response.headers()["cache-control"]).toContain("no-store")
+    return response.json()
+  }
+  const assertBoundResult = async (clinic: string, navigate: () => Promise<void>) => {
+    const [inquiry, workload] = await Promise.all([
+      readWorkload(inquiryPath(clinic)),
+      readWorkload(reviewPath(clinic)),
+      navigate(),
+    ])
     await expect(
       page
         .getByRole("button", { name: "Open inquiries", exact: true })
@@ -547,15 +547,8 @@ test("binds workload browser reads to the current session and selected clinic", 
         .getByText(String(workload.reviewsToAnswerCount), { exact: true }),
     ).toBeVisible()
   }
-  await assertBoundResult(await firstInquiry, await firstReview)
-  const nextInquiry = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === inquiryPath("controlled-second-clinic"),
-  )
-  const nextReview = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === reviewPath("controlled-second-clinic"),
-  )
-  await switchClinic(page, "Second Controlled Clinic")
-  await assertBoundResult(await nextInquiry, await nextReview)
+  await assertBoundResult("controlled-clinic", () => signIn(page))
+  await assertBoundResult("controlled-second-clinic", () => switchClinic(page, "Second Controlled Clinic"))
   for (const path of [inquiryPath("foreign-clinic"), reviewPath("foreign-clinic")]) {
     const denied = await page.request.get(path)
     expect(denied.status()).toBe(403)

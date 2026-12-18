@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useRef } from "react"
 import { ClinicGalleryManagerDialog } from "./components/organisms/ClinicGalleryManagerDialog"
 import { ClinicProfileGallery } from "./components/organisms/ClinicProfileGallery"
 import { useClinicGalleryController } from "./hooks/useClinicGalleryController"
@@ -28,6 +28,7 @@ export function ClinicGalleryWorkspace({
   onContextNavigationRequestChange: (request: DepartureRequest | null) => void
 }>) {
   const controller = useClinicGalleryController({ commands, initialSnapshot: snapshot, management, onSaved })
+  const galleryTriggerRef = useRef<HTMLButtonElement>(null)
   const { attachGalleryWorkspace } = controller
   const requestNavigation = controller.actions.requestNavigation
   const open = controller.model.open
@@ -68,10 +69,11 @@ export function ClinicGalleryWorkspace({
             onOpen={controller.actions.openGallery}
             status={controller.model.snapshot ? "ready" : status}
             showAction={management !== "hidden"}
+            triggerRef={galleryTriggerRef}
           />
         </div>
       ) : null}
-      <ClinicGalleryManagerDialog controller={controller} />
+      <ClinicGalleryManagerDialog controller={controller} triggerRef={galleryTriggerRef} />
     </div>
   )
 }

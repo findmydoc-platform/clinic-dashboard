@@ -155,7 +155,7 @@ const DropdownMenuContent = forwardRef<
             if (event.defaultPrevented || !focusTarget) return
 
             event.preventDefault()
-            requestAnimationFrame(() => focusTarget.focus())
+            focusTarget.focus()
           }}
           onKeyDown={(event) => {
             onKeyDown?.(event)

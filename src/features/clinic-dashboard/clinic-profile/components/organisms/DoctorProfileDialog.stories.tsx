@@ -139,11 +139,22 @@ export const CreateDoctor: Story = {
     const canvas = within(canvasElement)
     const dialog = canvas.getByRole("dialog", { name: "Add doctor" })
     const submit = within(dialog).getByRole("button", { name: "Add doctor" })
+    const firstName = within(dialog).getByRole("textbox", { name: "First name" })
+    let invalidAtFocus: string | null | undefined
+    firstName.addEventListener(
+      "focus",
+      () => {
+        invalidAtFocus = firstName.getAttribute("aria-invalid")
+      },
+      { once: true },
+    )
 
     await expect(submit).toBeEnabled()
     await userEvent.click(submit)
     await expect(within(dialog).getByText("Enter a first name.")).toBeVisible()
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "First name" }), "Lea")
+    await expect(firstName).toHaveFocus()
+    await expect(invalidAtFocus).toBe("true")
+    await userEvent.type(firstName, "Lea")
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Last name" }), "Fischer")
     await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: "Gender" }), "female")
     await userEvent.type(within(dialog).getByRole("combobox", { name: "Qualifications" }), "MD{Enter}")

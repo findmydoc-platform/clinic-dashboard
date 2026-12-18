@@ -39,19 +39,14 @@ export function Reviews({
   showManagement,
   snapshot,
 }: ReviewsProps) {
-  const rootRef = useRef<HTMLDivElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const handledFocus = useRef<ReviewFocusTarget>(undefined)
   const controller = useReviewsController({ commands, onSessionLost, showManagement, snapshot })
   const [loadedOpening, setLoadedOpening] = useState<ReviewOpeningRequest>()
   const { cancelExactReviewRead, loadExactReview, attachReviewWorkspace } = controller
   const bindWorkspace = useCallback(
     (workspace: HTMLDivElement | null) => {
-      rootRef.current = workspace
-      if (!workspace) return
-      const dispose = attachReviewWorkspace(workspace)
-      return () => {
-        rootRef.current = null
-        dispose?.()
-      }
+      if (workspace) return attachReviewWorkspace(workspace)
     },
     [attachReviewWorkspace],
   )
@@ -83,9 +78,7 @@ export function Reviews({
   )
   const closeExactReview = () => {
     controller.closeExactReview()
-    requestAnimationFrame(() =>
-      rootRef.current?.querySelector<HTMLElement>("[data-reviews-heading]")?.focus(),
-    )
+    headingRef.current?.focus()
     if (openingRequest)
       onOpeningResult?.({
         requestId: openingRequest.requestId,
@@ -94,54 +87,37 @@ export function Reviews({
       })
   }
   const { focusReview, openPublishedReviews } = controller
+  const focusedReviewId =
+    focusTarget?.kind === "review" && focusReview(focusTarget.reviewId) ? focusTarget.reviewId : undefined
   const focusRequestedReview = useCallback(
     (reviewHeading: HTMLHeadingElement | null) => {
-      if (!reviewHeading) return
-      if (!focusTarget) return
-
-      if (focusTarget.kind === "heading" || focusTarget.kind === "published") {
-        if (focusTarget.kind === "published") openPublishedReviews()
-        const frame = requestAnimationFrame(() => {
-          reviewHeading.focus()
-          onFocusHandled?.()
-        })
-
-        return () => cancelAnimationFrame(frame)
-      }
-
-      const reviewId = focusTarget.reviewId
-      if (!reviewId || !focusReview(reviewId)) {
-        const frame = requestAnimationFrame(() => {
-          reviewHeading.focus()
-          onFocusHandled?.()
-        })
-        return () => cancelAnimationFrame(frame)
-      }
-
-      let afterPaint = 0
-      const frame = requestAnimationFrame(() => {
-        afterPaint = requestAnimationFrame(() => {
-          const review = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-review-id]") ?? [])].find(
-            (element) => element.dataset.reviewId === reviewId,
-          )
-          review?.scrollIntoView({ block: "center" })
-          review?.focus()
-          if (review) onFocusHandled?.()
-        })
-      })
-
-      return () => {
-        cancelAnimationFrame(frame)
-        cancelAnimationFrame(afterPaint)
-      }
+      headingRef.current = reviewHeading
+      if (!focusTarget) handledFocus.current = undefined
+      if (!reviewHeading || !focusTarget || focusedReviewId || handledFocus.current === focusTarget) return
+      handledFocus.current = focusTarget
+      if (focusTarget.kind === "published") openPublishedReviews()
+      reviewHeading.focus()
+      onFocusHandled?.()
     },
-    [focusReview, focusTarget, onFocusHandled, openPublishedReviews],
+    [focusTarget, focusedReviewId, onFocusHandled, openPublishedReviews],
+  )
+  const focusReviewCard = useCallback(
+    (review: HTMLElement | null) => {
+      if (!review || !focusTarget || handledFocus.current === focusTarget) return
+      handledFocus.current = focusTarget
+      review.scrollIntoView({ block: "center" })
+      review.focus()
+      onFocusHandled?.()
+    },
+    [focusTarget, onFocusHandled],
   )
 
   return (
     <div ref={bindWorkspace}>
       <ReviewsScreen
+        focusedReviewId={focusedReviewId}
         headingRef={focusRequestedReview}
+        reviewCardRef={focusReviewCard}
         screenRef={loadRequestedReview}
         actions={controller.actions}
         model={controller.model}

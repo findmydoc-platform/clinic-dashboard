@@ -34,29 +34,26 @@ export function ReviewDetailPanel({
         displayedRequest.current === openingRequest.requestId
       )
         return
-      const frame = requestAnimationFrame(() => {
-        if (!heading.isConnected || heading.getClientRects().length === 0) return
-        const anchor = openingRequest.anchor
-        const anchorTarget =
-          anchor && anchor.kind !== "occurrence"
-            ? heading
-                .closest("section")
-                ?.querySelector<HTMLElement>(
-                  `[data-review-anchor-kind="${anchor.kind}"][data-review-anchor-id="${CSS.escape(anchor.id)}"]`,
-                )
-            : undefined
-        const target = anchorTarget ?? heading
-        target.focus()
-        if (document.activeElement !== target) return
-        target.scrollIntoView({ block: "nearest" })
-        displayedRequest.current = openingRequest.requestId
-        onOpeningResult?.({
-          requestId: openingRequest.requestId,
-          reviewId: openingRequest.reviewId,
-          status: "displayed",
-        })
+      if (!heading.isConnected || heading.getClientRects().length === 0) return
+      const anchor = openingRequest.anchor
+      const anchorTarget =
+        anchor && anchor.kind !== "occurrence"
+          ? heading
+              .closest("section")
+              ?.querySelector<HTMLElement>(
+                `[data-review-anchor-kind="${anchor.kind}"][data-review-anchor-id="${CSS.escape(anchor.id)}"]`,
+              )
+          : undefined
+      const target = anchorTarget ?? heading
+      target.focus()
+      if (document.activeElement !== target) return
+      target.scrollIntoView({ block: "nearest" })
+      displayedRequest.current = openingRequest.requestId
+      onOpeningResult?.({
+        requestId: openingRequest.requestId,
+        reviewId: openingRequest.reviewId,
+        status: "displayed",
       })
-      return () => cancelAnimationFrame(frame)
     },
     [detail, openingRequest, onOpeningResult],
   )

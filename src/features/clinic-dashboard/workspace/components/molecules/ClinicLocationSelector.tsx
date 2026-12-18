@@ -49,6 +49,7 @@ export function ClinicLocationSelector({
 }: ClinicLocationSelectorProps) {
   const [open, setOpen] = useState(false)
   const pendingSelection = useRef<ClinicDashboardLocationId | undefined>(undefined)
+  const trigger = useRef<HTMLButtonElement>(null)
   const selectedLocation = getClinicDashboardLocation(locations, value)
   const selectedClinicName = isDemoData ? `Demo data · ${selectedLocation.name}` : selectedLocation.name
 
@@ -59,6 +60,7 @@ export function ClinicLocationSelector({
     <DropdownMenu onOpenChange={setOpen} open={open}>
       <DropdownMenu.Trigger asChild>
         <button
+          ref={trigger}
           aria-label={`${switchable ? "Switch clinic location" : "Current clinic location"}. Current location: ${selectedClinicName}. Organization: ${organizationName}`}
           className="group -ml-2 flex min-h-11 max-w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-[var(--surface)] focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)] focus-visible:outline-none"
           type="button"
@@ -80,10 +82,13 @@ export function ClinicLocationSelector({
         className="w-[min(22rem,calc(100vw-2rem))] p-0"
         collisionPadding={12}
         sideOffset={6}
-        onCloseAutoFocus={() => {
+        onCloseAutoFocus={(event) => {
           const selection = pendingSelection.current
           pendingSelection.current = undefined
-          if (selection) requestAnimationFrame(() => onValueChange(selection))
+          if (!selection) return
+          event.preventDefault()
+          trigger.current?.focus()
+          onValueChange(selection)
         }}
       >
         <div className="px-4 py-3 text-sm font-bold text-[var(--secondary)]">
