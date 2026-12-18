@@ -1,5 +1,5 @@
 import Image from "next/image"
-import { forwardRef } from "react"
+import { forwardRef, type Ref } from "react"
 import { ImageIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { isClinicGalleryImageProxyUrl } from "@/lib/clinic-gallery-image-proxy"
@@ -13,6 +13,7 @@ type ClinicProfileGalleryProps = Readonly<{
   onOpen: () => void
   showAction?: boolean
   status?: ClinicGalleryLoadStatus
+  triggerRef?: Ref<HTMLButtonElement>
 }>
 
 function secondaryGridClasses(count: number) {
@@ -30,7 +31,10 @@ function galleryGridClasses(count: number) {
 }
 
 export const ClinicProfileGallery = forwardRef<HTMLElement, ClinicProfileGalleryProps>(
-  function ClinicProfileGallery({ gallery, galleryTotal, onOpen, showAction = true, status = "ready" }, ref) {
+  function ClinicProfileGallery(
+    { gallery, galleryTotal, onOpen, showAction = true, status = "ready", triggerRef },
+    ref,
+  ) {
     const cover = gallery.find((item) => item.isCover) ?? gallery[0]
     const orderedGallery = cover
       ? [cover, ...gallery.filter((item) => item.id !== cover.id)].slice(0, 5)
@@ -55,7 +59,7 @@ export const ClinicProfileGallery = forwardRef<HTMLElement, ClinicProfileGallery
               Your public gallery could not be loaded. No demo images are shown in its place.
             </p>
             {showAction ? (
-              <Button className="mt-4" onClick={onOpen} variant="outline">
+              <Button className="mt-4" onClick={onOpen} ref={triggerRef} variant="outline">
                 Try again
               </Button>
             ) : null}
@@ -77,7 +81,7 @@ export const ClinicProfileGallery = forwardRef<HTMLElement, ClinicProfileGallery
             <ImageIcon aria-hidden="true" className="mx-auto size-7 text-[var(--primary)]" />
             <p className="mt-3 font-bold text-[var(--secondary)]">No gallery images yet</p>
             {showAction ? (
-              <Button className="mt-4" onClick={onOpen} variant="outline">
+              <Button className="mt-4" onClick={onOpen} ref={triggerRef} variant="outline">
                 <ImageIcon aria-hidden="true" className="size-4" /> Manage gallery
               </Button>
             ) : null}
@@ -120,6 +124,7 @@ export const ClinicProfileGallery = forwardRef<HTMLElement, ClinicProfileGallery
             <Button
               className="absolute right-3 bottom-3 min-h-9 bg-[var(--background)] px-3 py-1 text-xs shadow"
               onClick={onOpen}
+              ref={triggerRef}
               size="small"
               variant="secondary"
             >

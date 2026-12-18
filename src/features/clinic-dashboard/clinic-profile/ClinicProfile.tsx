@@ -89,6 +89,7 @@ export function ClinicProfile({
   treatmentSnapshot,
 }: ClinicProfileProps) {
   const doctorNavigation = useRef<EditorDepartureRequest | null>(null)
+  const galleryTriggerRef = useRef<HTMLButtonElement>(null)
   const dialogNavigation = useRef<EditorDepartureRequest | null>(null)
   const setDialogNavigation = useCallback((request: EditorDepartureRequest | null) => {
     dialogNavigation.current = request
@@ -355,6 +356,7 @@ export function ClinicProfile({
         <ClinicProfileScreen
           doctorContextNavigation={doctorContextNavigation}
           actions={screenActions}
+          galleryTriggerRef={galleryTriggerRef}
           navigationNotice={navigationNotice}
           onDoctorEditorPresenceChange={handleDoctorEditorPresenceChange}
           onDoctorNavigationRequestChange={setDoctorNavigation}
@@ -423,7 +425,7 @@ export function ClinicProfile({
         />
       ) : null}
 
-      <ClinicGalleryManagerDialog controller={galleryController} />
+      <ClinicGalleryManagerDialog controller={galleryController} triggerRef={galleryTriggerRef} />
       {treatments.dialogOpen &&
       isClinicProfileManagementVisible(treatmentManagement) &&
       (treatments.selectedOffering || isClinicProfileManagementInteractive(treatmentManagement)) ? (

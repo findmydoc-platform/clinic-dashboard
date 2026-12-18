@@ -19,10 +19,13 @@ export function SupportRequestDialog({ onOpenChange, open, send }: SupportReques
   const { errors, isSubmitting, request, result } = model
   const accepted = result?.status === "accepted"
   const doneButton = useRef<HTMLButtonElement>(null)
-  const focusDoneButton = useCallback((button: HTMLButtonElement | null) => {
-    doneButton.current = button
-    if (button?.closest("dialog")?.open) button.focus()
-  }, [])
+  const focusDoneButton = useCallback(
+    (button: HTMLButtonElement | null) => {
+      doneButton.current = button
+      if (open) button?.focus()
+    },
+    [open],
+  )
   const close = () => {
     if (!isSubmitting) actions.reset()
     onOpenChange(false)

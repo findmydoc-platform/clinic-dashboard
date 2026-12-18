@@ -206,7 +206,9 @@ export function DoctorProfileDialog({
   const [saveState, setSaveState] = useState<"idle" | "saving">("idle")
   const [statusMessage, setStatusMessage] = useState("")
   const [discardConfirmation, setDiscardConfirmation] = useState(false)
-  const [showValidation, setShowValidation] = useState(false)
+  const [validationAttempts, setValidationAttempts] = useState(0)
+  const pendingValidationFocus = useRef(false)
+  const showValidation = validationAttempts > 0
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string>()
   const imagePreviewUrlRef = useRef<string | undefined>(undefined)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -328,7 +330,9 @@ export function DoctorProfileDialog({
     onOpenChange(false)
   }
 
-  const focusFirstInvalidField = () => {
+  const focusFirstInvalidField = (status: HTMLParagraphElement | null) => {
+    if (!status || !pendingValidationFocus.current) return
+    pendingValidationFocus.current = false
     const specialtyControlId = specialtyErrorTarget
       ? specialtyErrorTarget.control === "level"
         ? `doctor-specialty-level-${specialtyErrorTarget.clientId}`
@@ -344,16 +348,16 @@ export function DoctorProfileDialog({
       validationErrors.languages ? "doctor-languages" : undefined,
       validationErrors.specialties ? specialtyControlId : undefined,
     ].filter(Boolean)
-    const firstInvalidField = candidates[0] ? document.getElementById(candidates[0]) : undefined
+    const firstInvalidField = candidates[0] ? status.ownerDocument.getElementById(candidates[0]) : undefined
     firstInvalidField?.focus({ preventScroll: false })
   }
 
   const save = async () => {
     if (isSaving) return
     if (Object.keys(validationErrors).length > 0) {
-      setShowValidation(true)
+      pendingValidationFocus.current = true
+      setValidationAttempts((attempts) => attempts + 1)
       setStatusMessage("Review the highlighted fields.")
-      focusFirstInvalidField()
       return
     }
 
@@ -416,7 +420,7 @@ export function DoctorProfileDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p aria-live="polite" className="text-sm" role="status">
+            <p aria-live="polite" className="text-sm" ref={focusFirstInvalidField} role="status">
               {statusMessage ||
                 (creationNeedsReload
                   ? "Close this dialog and reload Doctors before trying to create this profile again."

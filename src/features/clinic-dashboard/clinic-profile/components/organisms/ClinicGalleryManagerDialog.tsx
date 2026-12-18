@@ -38,6 +38,7 @@ import type { ClinicGalleryMedia } from "../../model/clinic-gallery"
 
 type ClinicGalleryManagerDialogProps = Readonly<{
   controller: Pick<ReturnType<typeof useClinicGalleryController>, "actions" | "model">
+  triggerRef: RefObject<HTMLButtonElement | null>
 }>
 
 type PointerReorderSession = {
@@ -130,7 +131,7 @@ function SelectedImageActionsMenu({
   )
 }
 
-export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerDialogProps) {
+export function ClinicGalleryManagerDialog({ controller, triggerRef }: ClinicGalleryManagerDialogProps) {
   const { actions, model } = controller
   const [draggedId, setDraggedId] = useState<string>()
   const [reorderAnnouncement, setReorderAnnouncement] = useState("")
@@ -142,7 +143,6 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
   const pointerReorderRef = useRef<PointerReorderSession | undefined>(undefined)
   const selectedActionsRef = useRef<HTMLButtonElement>(null)
   const focusAfterRemovalRef = useRef(false)
-  const openerRef = useRef<HTMLElement | null>(null)
   const knownItemIdsRef = useRef<Set<string> | undefined>(undefined)
   const busy = model.operation !== "idle"
   const selectedIndex = model.selected ? model.items.findIndex((item) => item.id === model.selected?.id) : -1
@@ -173,19 +173,18 @@ export function ClinicGalleryManagerDialog({ controller }: ClinicGalleryManagerD
     (heading: HTMLHeadingElement | null) => {
       headingRef.current = heading
       if (!heading) return
-      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       heading.focus({ preventScroll: true })
       return () => {
         headingRef.current = null
         clearPointerReorder()
         queueMicrotask(() => {
           if (headingRef.current) return
-          openerRef.current?.focus()
+          triggerRef.current?.focus()
           knownItemIdsRef.current = undefined
         })
       }
     },
-    [clearPointerReorder],
+    [clearPointerReorder, triggerRef],
   )
   const announceGalleryUpdates = useCallback(
     (gallery: HTMLElement | null) => {

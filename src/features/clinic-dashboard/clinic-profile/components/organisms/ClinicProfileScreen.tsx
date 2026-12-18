@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, type ReactNode } from "react"
+import { useCallback, useRef, type ReactNode, type Ref } from "react"
 import { AlertTriangle, FilePenLine } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -82,6 +82,7 @@ type ClinicProfileScreenProps = Readonly<{
   actions: ClinicProfileScreenActions
   navigationNotice?: string
   doctorContextNavigation?: ReactNode
+  galleryTriggerRef?: Ref<HTMLButtonElement>
   onDoctorNavigationRequestChange?: (
     request: ((continuation: () => void, onCancel?: () => void) => void) | null,
   ) => void
@@ -94,6 +95,7 @@ export function ClinicProfileScreen({
   model,
   navigationNotice,
   doctorContextNavigation,
+  galleryTriggerRef,
   onDoctorEditorPresenceChange,
   onDoctorNavigationRequestChange,
 }: ClinicProfileScreenProps) {
@@ -110,6 +112,12 @@ export function ClinicProfileScreen({
   const focusProfileTarget = useCallback(
     (profile: HTMLDivElement | null) => {
       if (!profile) return
+      const previousMode = previousSourceModeRef.current
+      previousSourceModeRef.current = model.source.mode
+      if (previousMode === "review" && model.source.mode !== "review") {
+        reviewReturnFocusRef.current?.focus({ preventScroll: true })
+      }
+
       const focusTarget = model.focusTarget
       if (!focusTarget) return
 
@@ -153,18 +161,6 @@ export function ClinicProfileScreen({
       onFocusHandled()
     },
     [model.focusTarget, model.source.mode, model.source.workingDraft, onFocusHandled],
-  )
-
-  const focusAfterReview = useCallback(
-    (actionsHeader: HTMLDivElement | null) => {
-      if (!actionsHeader) return
-      const previousMode = previousSourceModeRef.current
-      previousSourceModeRef.current = model.source.mode
-      if (previousMode !== "review" || model.source.mode === "review") return
-
-      reviewReturnFocusRef.current?.focus({ preventScroll: true })
-    },
-    [model.source.mode],
   )
 
   const sourceActions = canManageProfile ? (
@@ -226,7 +222,7 @@ export function ClinicProfileScreen({
 
   return (
     <div ref={focusProfileTarget} aria-busy={sourceBusy} className="space-y-6 pb-6">
-      <div ref={focusAfterReview} className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-1 text-sm text-[var(--foreground)]">
             {canManageProfile ? "Clinic workspace · Profile settings" : "Clinic workspace · Profile overview"}
@@ -283,6 +279,7 @@ export function ClinicProfileScreen({
         onOpen={actions.onGalleryOpen}
         showAction={model.source.mode === "view"}
         status={model.galleryStatus}
+        triggerRef={galleryTriggerRef}
       />
 
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,0.8fr)]">
