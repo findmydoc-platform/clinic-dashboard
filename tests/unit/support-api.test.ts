@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createSupportApiCommand } from "@/features/clinic-dashboard/support/browser/support-api"
 import { CLINIC_DASHBOARD_CSRF_COOKIE } from "@/lib/security/csrf-contract"

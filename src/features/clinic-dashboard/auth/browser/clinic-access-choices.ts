@@ -4,7 +4,6 @@ export type ClinicAccessChoices =
   | Readonly<{ status: "approved"; context: ClinicScopeBootstrap }>
   | Readonly<{ status: "denied" | "unauthorized" | "temporarily-unavailable" }>
 
-/** Refreshes current personal choices without replacing an otherwise valid session. */
 export async function loadClinicDashboardChoices(
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,

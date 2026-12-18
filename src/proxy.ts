@@ -49,7 +49,6 @@ export async function proxy(request: NextRequest) {
   let hasSession = controlledSession
   let response: NextResponse
 
-  // Mutation handlers verify incoming session-bound CSRF before refreshing auth cookies.
   if (controlledSession || routeOwnsMutationSession) {
     response = NextResponse.next({ request })
   } else {

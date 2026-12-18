@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { act, cleanup, renderHook } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { useNotificationCenterController } from "@/features/clinic-dashboard/notifications/hooks/useNotificationCenterController"
@@ -18,7 +16,6 @@ it("waits for a distant retention deadline without a browser overflow wake loop"
   vi.useFakeTimers()
   vi.setSystemTime(new Date("2026-10-17T09:00:00.000Z"))
   const schedule = window.setTimeout.bind(window)
-  // Chromium converts a delay above its signed 32-bit range to an immediate timer.
   vi.spyOn(window, "setTimeout").mockImplementation(
     (callback, delay, ...args) =>
       schedule(callback, Number(delay) > 2_147_483_647 ? 1 : delay, ...args) as unknown as ReturnType<

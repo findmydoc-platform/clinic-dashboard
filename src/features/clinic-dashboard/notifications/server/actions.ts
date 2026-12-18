@@ -131,9 +131,7 @@ export async function handleNotificationsLoad(
             elapsedMs: Math.round(performance.now() - started),
           }),
         )
-      } catch {
-        // Diagnostic failure cannot change the read result.
-      }
+      } catch {}
     }
     const response = resultResponse(result)
     return apply ? apply(response) : response

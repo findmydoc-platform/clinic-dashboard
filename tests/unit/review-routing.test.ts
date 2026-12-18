@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-const {
-  classifyReviewSurface,
-  mergeFileEntries,
-  parseCliArguments,
-  parseNameStatus,
-  parseNameStatusBuffer,
-  // @ts-expect-error The router is an executable JavaScript project tool without a public type package.
-} = await import("../../.codex/skills/review-gate/scripts/collect-review-context.mjs")
+const { classifyReviewSurface, mergeFileEntries, parseCliArguments, parseNameStatus, parseNameStatusBuffer } =
+  await import("../../.codex/skills/review-gate/scripts/collect-review-context.mjs")
 
 type ReviewFile = Readonly<{
   status: string

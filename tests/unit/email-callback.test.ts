@@ -16,7 +16,7 @@ describe("email callback validation", () => {
       "AUTH_ACTION_PROTOCOL_SERVICE_KEYS_JSON",
       JSON.stringify({
         environment: "test",
-        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }], // pragma: allowlist secret - public synthetic fixture
+        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }],
       }),
     )
     vi.stubGlobal(
@@ -97,7 +97,7 @@ describe("email callback validation", () => {
       "AUTH_ACTION_PROTOCOL_SERVICE_KEYS_JSON",
       JSON.stringify({
         environment: "preview",
-        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }], // pragma: allowlist secret - public synthetic fixture
+        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }],
       }),
     )
     const url = new URL("/auth/callback", origin)

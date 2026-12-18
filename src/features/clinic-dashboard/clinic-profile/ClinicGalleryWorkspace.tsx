@@ -10,7 +10,6 @@ import type { ClinicProfileManagementAccess } from "./model/clinic-profile-manag
 
 type DepartureRequest = (continueNavigation?: () => void, cancelNavigation?: () => void) => void
 
-/** Gallery access does not activate the other profile domains. */
 export function ClinicGalleryWorkspace({
   commands,
   management,

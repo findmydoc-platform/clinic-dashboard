@@ -133,8 +133,6 @@ export function filterPatientInquiries(
       (input.primary === "unread" && inquiry.unread.isUnread)
     const statusMatches =
       input.handlingStatus.length === 0 || input.handlingStatus.includes(inquiry.handlingStatus as never)
-    // The Website contract owns search across messages, notes and attachment names.
-    // Re-filtering its result from the smaller queue DTO would drop valid matches.
     void query
     return primaryMatches && statusMatches
   })

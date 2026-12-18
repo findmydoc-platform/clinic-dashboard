@@ -84,7 +84,6 @@ export function resolveClinicDashboardMutationAccess(request: NextRequest) {
   return resolveClinicDashboardRouteAccess(request)
 }
 
-// Personal notification routes have no active-clinic target. Source visibility remains Website-owned.
 export async function resolveClinicDashboardPersonalRouteAccess(request: NextRequest) {
   const controlled = isControlledAuthTestMode()
   const routeClient = controlled ? undefined : createRouteSupabaseClient(request)

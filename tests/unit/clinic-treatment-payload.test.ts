@@ -38,7 +38,7 @@ describe("Clinic treatment Payload adapter", () => {
   })
 
   it("loads the focused treatment contract for its original explicit clinic", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(async () =>
       jsonResponse({ catalogue: [treatment], offerings: [offering] }),
     )

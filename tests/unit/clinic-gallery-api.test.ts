@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createClinicGalleryApiCommands } from "@/features/clinic-dashboard/clinic-profile/browser/clinic-gallery-api"
 import { CLINIC_DASHBOARD_CSRF_COOKIE } from "@/lib/security/csrf-contract"

@@ -14,7 +14,8 @@ In normal mode, the server selects domain-specific Payload providers. Some prese
 - Keep the unauthenticated surface limited to the routes registered in `src/lib/security/public-routes.ts`; update the registry, project profile, and contract tests together.
 - Use the canonical company logo assets from `public/brand` through `BrandMark`.
 - Keep clinic business reads and changes behind the authorized domain-specific BFF providers. Production delivery is active; do not change deployment configuration during UI architecture work unless explicitly approved.
-- Write code, code comments, repository documentation, and user-facing UI copy in English.
+- Write code, repository documentation, and user-facing UI copy in English.
+- Keep first-party source code free of comments. Put explanations in the owning documentation and configure tooling directives outside source files.
 - Before handoff, follow `README.md#validation`. The pre-commit hook formats staged files; do not run `pnpm format` manually.
 - Follow [Delivery](README.md#delivery) for deployment and required GitHub checks.
 - Never place Vercel tokens, real auth secrets, clinic data, or private endpoints in repository content or logs. Configurable passwords belong in environment variables.

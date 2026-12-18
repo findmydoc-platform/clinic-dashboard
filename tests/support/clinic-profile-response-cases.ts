@@ -1,6 +1,5 @@
 import type { ClinicProfileSnapshot } from "@/features/clinic-dashboard/clinic-profile/model/clinic-profile-source"
 
-// Independent response examples. No runtime schemas, field constants or clone functions supply the oracle.
 function minimalResponse() {
   return {
     availableCities: [],
@@ -285,7 +284,6 @@ for (const [name, opensAt, closesAt] of [
   )
 }
 
-// Literal bounds come from the approved response specification, not production constants.
 for (const [field, maximum] of [
   ["name", 180],
   ["descriptionText", 10_000],

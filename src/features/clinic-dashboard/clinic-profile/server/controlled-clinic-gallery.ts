@@ -67,7 +67,7 @@ export function createControlledClinicGalleryProvider(
         return { error: "forbidden", ok: false }
       }
       const png = Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+Xw1Q2QAAAABJRU5ErkJggg==", // pragma: allowlist secret
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+Xw1Q2QAAAABJRU5ErkJggg==",
         "base64",
       )
       return {

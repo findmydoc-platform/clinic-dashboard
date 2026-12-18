@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { useEditorDepartureGuard } from "@/features/clinic-dashboard/workspace/useEditorDepartureGuard"

@@ -435,5 +435,4 @@ export function createInquiryWorkspaceApiCommands(clinicId: string): InquiryWork
   }
 }
 
-/** @deprecated Use createInquiryWorkspaceApiCommands. */
 export const createInquiryStatusApiCommands = createInquiryWorkspaceApiCommands

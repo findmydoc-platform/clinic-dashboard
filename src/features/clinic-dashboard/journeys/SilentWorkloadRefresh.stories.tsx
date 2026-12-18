@@ -120,7 +120,6 @@ export const NormalHeldRefresh: Story = {
     expect(measure()).toEqual(before)
     await userEvent.click(canvas.getByRole("button", { name: "Release unchanged response" }))
     expect(measure()).toEqual(before)
-    // Leave the story in a genuine held refresh for full-dashboard visual inspection.
     await userEvent.click(canvas.getByRole("button", { name: "Hold background refresh" }))
     expect(measure()).toEqual(before)
   },

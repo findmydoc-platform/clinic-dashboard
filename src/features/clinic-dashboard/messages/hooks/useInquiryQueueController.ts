@@ -255,9 +255,7 @@ export function useInquiryQueueController({
             applyInquiryAccessLoss(result, inquiryId)
           })
           .catch(() => undefined)
-      } catch {
-        // The original action remains authoritative even if cleanup cannot be scheduled.
-      }
+      } catch {}
     },
     [applyInquiryAccessLoss, applySessionLoss, commands],
   )

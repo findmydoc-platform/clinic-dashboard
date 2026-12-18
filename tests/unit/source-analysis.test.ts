@@ -4,7 +4,6 @@ import path from "node:path"
 import ts from "typescript-legacy"
 import { afterEach, describe, expect, it } from "vitest"
 
-// @ts-expect-error -- Governance scripts expose tested JavaScript helpers without declaration files.
 import * as sourceAnalysis from "../../scripts/governance/source-analysis.mjs"
 
 const fixtureRoot = path.join(path.sep, "tmp", "source-analysis-fixture")

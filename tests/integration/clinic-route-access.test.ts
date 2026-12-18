@@ -70,7 +70,7 @@ describe("normal server clinic access through profile reads", () => {
     vi.clearAllMocks()
     vi.stubEnv("NODE_ENV", "test")
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", undefined)
-    vi.stubEnv("CSRF_SIGNING_SECRET", "synthetic-csrf-signing-secret-for-tests-only") // pragma: allowlist secret
+    vi.stubEnv("CSRF_SIGNING_SECRET", "synthetic-csrf-signing-secret-for-tests-only")
     vi.stubEnv("DASHBOARD_ORIGIN", "http://localhost:3000")
     vi.stubEnv("PAYLOAD_API_URL", "https://payload.example.invalid")
     vi.stubEnv("SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.co")

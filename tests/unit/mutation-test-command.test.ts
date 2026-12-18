@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-// The pinned engine matcher verifies the CLI's actual file selection semantics.
 import { FileMatcher } from "../../node_modules/@stryker-mutator/core/dist/src/config/file-matcher.js"
 
 const script = path.resolve(import.meta.dirname, "../../scripts/mutation-test.mjs")

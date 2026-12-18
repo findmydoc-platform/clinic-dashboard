@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url"
 
 export function testCommand(project, scope) {
   const commands = {
-    unit: ["exec", "vitest", "run", "--project", "unit"],
+    unit: ["exec", "vitest", "run", "--project", "unit*"],
     integration: ["exec", "vitest", "run", "--project", "integration"],
     storybook: ["exec", "vitest", "run", "--project", "storybook", "--bail=1"],
     e2e: ["exec", "playwright", "test"],

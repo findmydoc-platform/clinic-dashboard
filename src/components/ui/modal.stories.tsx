@@ -78,7 +78,6 @@ export const ReopenedBeforeQueuedClose: Story = {
     const closed = new Promise<void>((resolve) =>
       dialog.addEventListener("close", () => resolve(), { once: true }),
     )
-    // Native close events are queued. Reopening must not turn an old close into a new dismissal.
     dialog.close()
     dialog.showModal()
     await closed

@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createDoctorProfileApiCommands } from "@/features/clinic-dashboard/clinic-profile/browser/doctor-profile-api"
 import { DoctorProfileCommandError } from "@/features/clinic-dashboard/clinic-profile/model/doctor-profile-commands"

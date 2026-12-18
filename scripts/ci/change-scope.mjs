@@ -3,29 +3,29 @@ import { appendFileSync, readFileSync, readdirSync, writeFileSync } from "node:f
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
-const checks = [
-  "check",
-  "docs",
-  "unit",
-  "integration",
-  "storybook",
-  "storybook_build",
-  "build",
-  "e2e",
-  "preview",
-  "dependency",
-  "workflow_security",
-  "codeql_js",
-  "codeql_actions",
-  "full_secret_scan",
-]
+const defaultChecks = {
+  check: false,
+  docs: false,
+  unit: false,
+  integration: false,
+  storybook: false,
+  storybook_build: false,
+  build: false,
+  e2e: false,
+  preview: false,
+  dependency: false,
+  workflow_security: false,
+  codeql_js: false,
+  codeql_actions: false,
+  full_secret_scan: false,
+}
 const projects = ["unit", "integration", "storybook", "e2e"]
 const statuses = new Set(["added", "modified", "removed", "renamed", "copied"])
 const shaPattern = /^[a-f0-9]{40}$/
 
 function emptyScope() {
   return {
-    ...Object.fromEntries(checks.map((name) => [name, false])),
+    ...defaultChecks,
     full: false,
     reasons: [],
     changes: [],
@@ -44,7 +44,7 @@ function requireValidation(scope, reason) {
 export function fullScope(reason) {
   return {
     ...emptyScope(),
-    ...Object.fromEntries(checks.map((name) => [name, true])),
+    ...Object.fromEntries(Object.keys(defaultChecks).map((name) => [name, true])),
     full: true,
     reasons: [reason],
   }

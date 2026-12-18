@@ -22,9 +22,7 @@ export function sendWorkspaceSupport(input: SupportMail): Promise<SupportRequest
       resolve({ status })
       try {
         connection?.close()
-      } catch {
-        /* The settled outcome remains conservative. */
-      }
+      } catch {}
     }
     const failure = (error?: { responseCode?: number } | null) => {
       finish(

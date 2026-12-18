@@ -3,10 +3,8 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-const {
-  verifyReviewSystem,
-  // @ts-expect-error The verifier is an executable JavaScript project tool without a public type package.
-} = await import("../../.codex/skills/review-gate/scripts/verify-review-system.mjs")
+const { verifyReviewSystem } =
+  await import("../../.codex/skills/review-gate/scripts/verify-review-system.mjs")
 
 let fixtureRoot: string
 

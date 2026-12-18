@@ -1,8 +1,6 @@
 let activeTraversal: { lease: symbol; handle: (event: PopStateEvent) => void } | undefined
 let initialized = false
 
-// The early transport has no editor state or decisions. Only the current
-// mounted lifetime may supply its callback, and stale leases cannot remove it.
 export function initializeClinicHistoryDeparture() {
   if (initialized) return
   initialized = true
@@ -16,8 +14,6 @@ type NavigationPosition = EventTarget &
 
 type HistoryDecision = (continueTraversal: () => void, cancelTraversal: () => void) => void
 
-// This adapter owns browser positions only. The mounted lifetime still owns
-// editor decisions, original commands and protected work.
 export function installClinicHistoryDeparture({
   requestDeparture,
   isRestricted,
@@ -60,8 +56,6 @@ export function installClinicHistoryDeparture({
     if (restorationFrame !== undefined) cancelAnimationFrame(restorationFrame)
     restorationFrame = undefined
   }
-  // Coalesce already queued native traversals before choosing a relative delta.
-  // A second Back/Forward can otherwise move the starting entry of history.go.
   const restoreSource = () => {
     if (restorationFrame !== undefined) return
     restorationFrame = requestAnimationFrame(() => {
@@ -92,7 +86,6 @@ export function installClinicHistoryDeparture({
     )
     if (!pending) advance()
   }
-  // Preserve the complete opaque Next state, adding only an unrelated position.
   previousReplace.call(window.history, tagged(window.history.state, current), "")
   window.history.pushState = push
   window.history.replaceState = replace
@@ -142,9 +135,6 @@ export function installClinicHistoryDeparture({
     pending = { source: current, target, phase: "restoring" }
     restoreSource()
   }
-  // Next 16 restores its opaque history state in a bubbling popstate listener.
-  // Restore the original native entry before asking the existing editor owner;
-  // only the accepted replay is delivered to Next. No history entry is replaced.
   initializeClinicHistoryDeparture()
   const lease = Symbol("clinic-history-owner")
   activeTraversal = { lease, handle: onPopState }

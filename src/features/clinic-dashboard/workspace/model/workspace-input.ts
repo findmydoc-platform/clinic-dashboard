@@ -28,13 +28,6 @@ export type ClinicDashboardLocationSnapshot = Readonly<{
   reviews: ReviewsSnapshot
 }>
 
-/**
- * Private provisional input for the interactive clinic workspace.
- *
- * This contract is shared by the current demo provider and a future live
- * provider. It may be replaced when the Payload and capability contracts are
- * planned.
- */
 export type ClinicDashboardWorkspaceInput = Readonly<{
   account: Readonly<{
     avatar?: ClinicDashboardSerializableImage

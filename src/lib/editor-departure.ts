@@ -1,6 +1,5 @@
 export type EditorDepartureIntent = "context-change" | "destination" | "section" | "access-loss"
 
-/** Opaque editor-owned work retained privately after its inaccessible UI is removed. */
 export type ProtectedEditorWork = Readonly<{
   draft: unknown
   discard: () => void | Promise<void>

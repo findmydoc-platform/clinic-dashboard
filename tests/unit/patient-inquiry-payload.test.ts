@@ -171,7 +171,7 @@ describe("Payload patient inquiry provider", () => {
   })
 
   it("opts every inquiry upstream request into the communication contract", async () => {
-    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass") // pragma: allowlist secret
+    vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(async () =>
       jsonResponse({ error: { code: "INQUIRY_SERVICE_UNAVAILABLE" } }, 503),
     )

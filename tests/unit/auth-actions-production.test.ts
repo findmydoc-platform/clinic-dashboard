@@ -159,7 +159,7 @@ describe("production authentication actions", () => {
       "AUTH_ACTION_PROTOCOL_SERVICE_KEYS_JSON",
       JSON.stringify({
         environment: "test",
-        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }], // pragma: allowlist secret - public synthetic fixture
+        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }],
       }),
     )
     vi.stubGlobal(
@@ -357,7 +357,7 @@ describe("production authentication actions", () => {
       "AUTH_ACTION_PROTOCOL_SERVICE_KEYS_JSON",
       JSON.stringify({
         environment: "preview",
-        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }], // pragma: allowlist secret - public synthetic fixture
+        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }],
       }),
     )
     const { client } = installRouteClient()
@@ -658,7 +658,7 @@ describe("production authentication actions", () => {
         "AUTH_ACTION_PROTOCOL_SERVICE_KEYS_JSON",
         JSON.stringify({
           environment: "test",
-          service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }], // pragma: allowlist secret - public synthetic fixture
+          service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }],
         }),
       )
       const pending = encodePendingEmailCallback({
@@ -753,7 +753,7 @@ describe("production authentication actions", () => {
       "AUTH_ACTION_PROTOCOL_SERVICE_KEYS_JSON",
       JSON.stringify({
         environment: "test",
-        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }], // pragma: allowlist secret - public synthetic fixture
+        service: [{ version: "v1", secret: "test-service-key-0123456789abcdef0123456789" }],
       }),
     )
     const fetcher = vi
@@ -794,7 +794,7 @@ describe("production authentication actions", () => {
     const changed = await handleClinicDashboardPasswordCompletion(
       mutationRequest(
         "/api/auth/password/reset/complete",
-        { confirmPassword: "changed-password", password: "changed-password" }, // pragma: allowlist secret - public synthetic fixture
+        { confirmPassword: "changed-password", password: "changed-password" },
         ["clinic-dashboard-auth=session-cookie", `clinic_dashboard_completion_grant=${retry}`],
       ),
       "recovery",

@@ -9,8 +9,6 @@ import type {
 
 type Editor = "profile" | "reviews" | "inquiries" | "gallery"
 
-// Editors retain their own decisions, save commands and cleanup. This gate only
-// sequences their continuations and rejects superseded navigation attempts.
 export function useEditorDepartureGuard() {
   const editors = useRef<Partial<Record<Editor, EditorDepartureRequest>>>({})
   const protectedRef = useRef<readonly ProtectedEditorWork[]>([])
@@ -82,7 +80,6 @@ export function useEditorDepartureGuard() {
     setProtectedWork([])
     if (cleanup)
       for (const editor of work) {
-        // Session/principal cleanup stays with the original clinic command owner.
         void Promise.resolve()
           .then(() => editor.discard())
           .catch(() => {})

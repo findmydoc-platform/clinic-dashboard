@@ -6,7 +6,7 @@ import { resetControlledClinicProfileProvider } from "@/features/clinic-dashboar
 import { resetControlledPatientInquiryProvider } from "@/features/clinic-dashboard/messages/server/controlled-inquiries"
 
 const localEnvironment = {
-  CSRF_SIGNING_SECRET: "0123456789abcdef0123456789abcdef", // pragma: allowlist secret
+  CSRF_SIGNING_SECRET: "0123456789abcdef0123456789abcdef",
   DASHBOARD_ORIGIN: "http://localhost:3000",
   EXPECTED_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
   NODE_ENV: "test",
@@ -57,7 +57,7 @@ describe("Clinic Dashboard data provider composition", () => {
 
   it("selects the deterministic inquiry adapter for a verified controlled session", async () => {
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", "controlled")
-    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password") // pragma: allowlist secret
+    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password")
     const fetcher = vi.fn()
     vi.stubGlobal("fetch", fetcher)
 
@@ -77,7 +77,7 @@ describe("Clinic Dashboard data provider composition", () => {
 
   it("isolates profile publications per controlled scenario while retaining clinic-wide state within it", async () => {
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", "controlled")
-    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password") // pragma: allowlist secret
+    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password")
     const firstToken = "controlled-many:profile:first-scenario"
     const secondToken = "controlled-many:profile:second-scenario"
     const first = composeClinicDashboardDataProviders(firstToken, "controlled-clinic").profile
@@ -126,7 +126,7 @@ describe("Clinic Dashboard data provider composition", () => {
 
   it("isolates controlled gallery scenarios while retaining original clinic ownership and publication", async () => {
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", "controlled")
-    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password") // pragma: allowlist secret
+    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password")
     const firstToken = "controlled-many:profile:first-gallery-scenario"
     const secondToken = "controlled-many:profile:second-gallery-scenario"
     const first = composeClinicDashboardDataProviders(firstToken, "controlled-clinic").gallery
@@ -162,7 +162,7 @@ describe("Clinic Dashboard data provider composition", () => {
 
   it("isolates concurrent inquiry scenarios across commands and attachment uploads while sharing each clinic within one scenario", async () => {
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", "controlled")
-    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password") // pragma: allowlist secret
+    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password")
     const firstToken = "controlled-many:profile:first-inquiry-scenario"
     const secondToken = "controlled-many:profile:second-inquiry-scenario"
     const first = composeClinicDashboardDataProviders(firstToken, "controlled-clinic")
@@ -322,7 +322,7 @@ describe("Clinic Dashboard data provider composition", () => {
 
   it("selects the deterministic source-backed clinic profile in controlled mode", async () => {
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", "controlled")
-    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password") // pragma: allowlist secret
+    vi.stubEnv("CLINIC_DASHBOARD_TEST_PASSWORD", "test-password")
     const fetcher = vi.fn()
     vi.stubGlobal("fetch", fetcher)
 
@@ -402,7 +402,6 @@ describe("Clinic Dashboard data provider composition", () => {
       "http://localhost:3200/api/clinic-dashboard/clinics/clinic-acceptance/reviews/acceptance-review",
     )
     for (const [input, init] of fetcher.mock.calls) {
-      // The source uses exact literal equality, so duplicate case-insensitive header values deny access.
       expect(new Headers(init?.headers).get("X-Findmydoc-Clinic-Scope-Contract")).toBe("clinic-scope-v1")
       expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer synthetic-clinic-token")
       expect(new Headers(init?.headers).get("X-Findmydoc-Clinic-Dashboard-Contract")).toBe(
@@ -426,7 +425,7 @@ describe("Clinic Dashboard data provider composition", () => {
       {
         ...localEnvironment,
         CLINIC_DASHBOARD_AUTH_TEST_MODE: "controlled",
-        CLINIC_DASHBOARD_TEST_PASSWORD: "test-password", // pragma: allowlist secret
+        CLINIC_DASHBOARD_TEST_PASSWORD: "test-password",
         DASHBOARD_ORIGIN: "https://clinics.preview.findmydoc.eu",
         VERCEL_ENV: "preview",
       },
@@ -436,7 +435,7 @@ describe("Clinic Dashboard data provider composition", () => {
       {
         ...localEnvironment,
         CLINIC_DASHBOARD_AUTH_TEST_MODE: "controlled",
-        CLINIC_DASHBOARD_TEST_PASSWORD: "test-password", // pragma: allowlist secret
+        CLINIC_DASHBOARD_TEST_PASSWORD: "test-password",
         DASHBOARD_ORIGIN: "https://clinics.findmydoc.eu",
         EXPECTED_SUPABASE_PROJECT_REF: "zyxwvutsrqponmlkjihg",
         NODE_ENV: "production",

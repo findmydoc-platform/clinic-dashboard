@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import type { ClinicProfileDraft } from "@/features/clinic-dashboard/clinic-profile/public"
 import {
   validateSupportRequest,
@@ -7,31 +7,21 @@ import {
   type SupportRequestResult,
 } from "@/features/clinic-dashboard/support/model/support-request"
 
-function assertReadonlyDomainContracts(
-  profile: ClinicProfileDraft,
-  request: SupportRequest,
-  result: SupportRequestResult,
-  errors: SupportRequestErrors,
-) {
-  // @ts-expect-error The exported profile root is readonly.
-  profile.name = "Changed outside the reducer"
-  // @ts-expect-error Nested profile objects are readonly.
-  profile.address.city = "Hamburg"
-  // @ts-expect-error Profile collections expose readonly arrays.
-  profile.gallery.push(profile.gallery[0]!)
-  // @ts-expect-error Profile collection items are readonly.
-  profile.team[0]!.name = "Changed outside the reducer"
-  // @ts-expect-error Support requests are readonly command inputs.
-  request.subject = "Changed outside the controller"
-  // @ts-expect-error Support result state is readonly.
-  result.status = "Changed outside the controller"
-  // @ts-expect-error Validation errors are readonly controller inputs.
-  errors.subject = "Replaced outside the controller"
-}
-
-void assertReadonlyDomainContracts
-
 describe("readonly domain contracts", () => {
+  it("exposes readonly inputs, nested records, and collections", () => {
+    expectTypeOf<ClinicProfileDraft>().toEqualTypeOf<Readonly<ClinicProfileDraft>>()
+    expectTypeOf<ClinicProfileDraft["address"]>().toEqualTypeOf<Readonly<ClinicProfileDraft["address"]>>()
+    expectTypeOf<ClinicProfileDraft["gallery"]>().toEqualTypeOf<
+      readonly ClinicProfileDraft["gallery"][number][]
+    >()
+    expectTypeOf<ClinicProfileDraft["team"][number]>().toEqualTypeOf<
+      Readonly<ClinicProfileDraft["team"][number]>
+    >()
+    expectTypeOf<SupportRequest>().toEqualTypeOf<Readonly<SupportRequest>>()
+    expectTypeOf<SupportRequestResult>().toEqualTypeOf<Readonly<SupportRequestResult>>()
+    expectTypeOf<SupportRequestErrors>().toEqualTypeOf<Readonly<SupportRequestErrors>>()
+  })
+
   it("validates a frozen support request without mutating it", () => {
     const request = Object.freeze({
       message: "The clinic dashboard does not load the profile overview.",

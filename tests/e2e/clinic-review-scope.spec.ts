@@ -126,9 +126,7 @@ test("late old-clinic list completion cannot restore data and current access los
           },
         }),
       })
-    } catch {
-      /* The old clinic may already have cancelled the request. */
-    }
+    } catch {}
     completed = true
   })
   await page.getByRole("button", { name: "Refresh", exact: true }).click()

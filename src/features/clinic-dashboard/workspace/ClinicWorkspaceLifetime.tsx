@@ -103,7 +103,6 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
   const isRestricted = useCallback(() => recovery.model.restricted, [recovery.model.restricted])
   const restrictCurrentScope = recovery.restrict
   const restrict = useCallback(() => {
-    // Capture the original editor commands before invalidating an exact opening.
     recoveryTarget.current = undefined
     const pending = restrictCurrentScope()
     onNavigationAway()
@@ -115,7 +114,6 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
     if (isolated) return
     let disposed = false
     let cleanup: (() => void) | undefined
-    // Install outside React's effect flush, after Next's own History API wrapper.
     queueMicrotask(() => {
       if (disposed) return
       cleanup = installClinicHistoryDeparture({
@@ -192,8 +190,6 @@ function useLifetime(isolated: boolean, commands?: NotificationCommands) {
 export type ClinicWorkspaceLifetime = ReturnType<typeof useLifetime>
 const LifetimeContext = createContext<ClinicWorkspaceLifetime | undefined>(undefined)
 
-// This owner survives the dynamic clinic page. It stores only this mounted
-// browser session's pending interaction, never authority or a shared data cache.
 export function ClinicWorkspaceLifetimeProvider({
   children,
   isolated = false,
