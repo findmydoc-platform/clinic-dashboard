@@ -1,4 +1,5 @@
 import noReactUseEffect from "./scripts/eslint/no-react-use-effect.mjs"
+import noUiFetch from "./scripts/eslint/no-ui-fetch.mjs"
 import noUncheckedJsonAssertion from "./scripts/eslint/no-unchecked-json-assertion.mjs"
 import restrictNativeTimers from "./scripts/eslint/restrict-native-timers.mjs"
 import { defineConfig, globalIgnores } from "eslint/config"
@@ -140,7 +141,28 @@ const productionIgnores = [
   "src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
 ]
 
+const uiFetchIgnores = [
+  ...productionIgnores,
+  "src/**/{browser,server}/**",
+  "src/**/*.server.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+]
+
 export default defineConfig([
+  {
+    files: [
+      "src/{components,hooks,providers}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+      "src/features/**/*.{jsx,tsx}",
+      "src/features/**/{components,hooks}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+      "src/{features,lib}/**/{use[A-Z]*,use-*}.{cjs,cts,js,mjs,mts,ts}",
+    ],
+    ignores: uiFetchIgnores,
+    rules: { "findmydoc/no-ui-fetch": "error" },
+  },
+  {
+    files: ["src/app/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+    ignores: [...uiFetchIgnores, "src/app/api/**"],
+    rules: { "findmydoc/no-ui-fetch": ["error", { requireClientDirective: true }] },
+  },
   {
     files: ["src/**/*.{cts,mts,ts,tsx}"],
     ignores: productionIgnores,
@@ -186,6 +208,7 @@ export default defineConfig([
       findmydoc: {
         rules: {
           "no-react-use-effect": noReactUseEffect,
+          "no-ui-fetch": noUiFetch,
           "no-unchecked-json-assertion": noUncheckedJsonAssertion,
           "restrict-native-timers": restrictNativeTimers,
         },
