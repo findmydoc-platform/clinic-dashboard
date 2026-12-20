@@ -18,6 +18,8 @@ See the [environment contract](docs/authentication-and-bff.md#environment-contra
 
 Run `pnpm check` for code, scripts, dependencies, hooks, or technical configuration changes.
 
+ESLint rejects explicit `any` in first-party TypeScript, including tests, stories, and rest parameters. Use a concrete type or a generic. For unverified input, use `unknown` and narrow it before use.
+
 `pnpm typecheck` uses the project compiler pinned in [package.json](package.json). Tools that require the JavaScript compiler API use the `typescript-legacy` alias. See [.pnpmfile.cjs](.pnpmfile.cjs) for the compatibility overrides. Keep [pnpm-lock.yaml](pnpm-lock.yaml) with dependency changes.
 
 Select additional tests according to the affected behavior and risk, following the [test-strategy skill](.codex/skills/test-strategy/SKILL.md) and the frontend architecture's [Test Ownership section](docs/engineering/frontend-architecture.md#test-ownership).

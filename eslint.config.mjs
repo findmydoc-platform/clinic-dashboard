@@ -145,6 +145,14 @@ export default defineConfig([
   },
   ...nativeTimerOwners,
   ...nextVitals,
+  {
+    ...nextVitals.find((config) => config.name === "next/typescript"),
+    files: ["**/*.{cts,mts}"],
+  },
+  {
+    files: ["**/*.{cts,mts,ts,tsx}"],
+    rules: { "@typescript-eslint/no-explicit-any": "error" },
+  },
   globalIgnores([
     ".next/**",
     "next-env.d.ts",
