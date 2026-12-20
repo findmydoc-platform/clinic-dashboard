@@ -1,4 +1,4 @@
-import { findVariable, getStaticValue } from "@eslint-community/eslint-utils"
+import { getStaticValue } from "@eslint-community/eslint-utils"
 
 const globalReceivers = new Set(["global", "globalThis", "self", "window"])
 const wrappers = new Set([
@@ -47,36 +47,57 @@ const noUiFetch = {
       return getStaticValue(key, sourceCode.getScope(key))?.value
     }
 
-    function writtenSource(target, value, seen) {
+    function writtenSource(target, seen) {
       const { parent } = target
-      if (parent.type === "VariableDeclarator" && parent.id === target && parent.init === value) {
-        return sourceOf(value, seen)
+      if (parent.type === "VariableDeclarator" && parent.id === target && parent.init) {
+        return sourceOf(parent.init, seen)
       }
       if (parent.type === "AssignmentExpression" && parent.operator === "=" && parent.left === target) {
-        return sourceOf(value, seen)
+        return sourceOf(parent.right, seen)
+      }
+      if (parent.type === "AssignmentPattern" && parent.left === target) {
+        return writtenSource(parent, seen)
       }
       if (parent.type === "Property" && parent.value === target && parent.parent.type === "ObjectPattern") {
-        return memberSource(writtenSource(parent.parent, value, seen), propertyName(parent))
+        return memberSource(writtenSource(parent.parent, seen), propertyName(parent))
+      }
+    }
+
+    function valueBinding(node) {
+      for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
+        const variable = scope.set.get(node.name)
+        const definitions = variable?.defs.filter(
+          (definition) =>
+            definition.isVariableDefinition !== false &&
+            definition.parent?.importKind !== "type" &&
+            definition.node.importKind !== "type",
+        )
+        if (definitions?.length) return { variable, definitions }
       }
     }
 
     function bindingSource(node, seen) {
-      const variable = findVariable(sourceCode.getScope(node), node)
-      if (!variable?.defs.some((definition) => definition.type !== "Type")) {
+      const binding = valueBinding(node)
+      if (!binding) {
         if (node.name === "fetch") return "fetch"
         if (globalReceivers.has(node.name)) return "global"
         return undefined
       }
 
-      if (seen.has(variable) || variable.defs.length !== 1 || variable.defs[0].type !== "Variable") {
+      const { variable, definitions } = binding
+      if (seen.has(variable) || definitions.length !== 1 || definitions[0].type !== "Variable") {
         return undefined
       }
 
-      const writes = variable.references.filter((reference) => reference.isWrite())
-      if (writes.length !== 1 || !writes[0].writeExpr) return undefined
+      const targets = new Set(
+        variable.references
+          .filter((reference) => reference.isWrite())
+          .map((reference) => reference.identifier),
+      )
+      if (targets.size !== 1) return undefined
 
-      const [{ identifier, writeExpr }] = writes
-      return writtenSource(identifier, writeExpr, new Set(seen).add(variable))
+      const [target] = targets
+      return writtenSource(target, new Set(seen).add(variable))
     }
 
     function sourceOf(value, seen = new Set()) {

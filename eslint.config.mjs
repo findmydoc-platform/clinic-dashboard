@@ -153,7 +153,7 @@ export default defineConfig([
       "src/{components,hooks,providers}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
       "src/features/**/*.{jsx,tsx}",
       "src/features/**/{components,hooks}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
-      "src/{features,lib}/**/{use[A-Z]*,use-*}.{cjs,cts,js,mjs,mts,ts}",
+      "src/{features,lib}/**/{use[A-Z]*,use-*}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
     ],
     ignores: uiFetchIgnores,
     rules: { "findmydoc/no-ui-fetch": "error" },
