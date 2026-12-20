@@ -1,4 +1,5 @@
 import noReactUseEffect from "./scripts/eslint/no-react-use-effect.mjs"
+import noUncheckedJsonAssertion from "./scripts/eslint/no-unchecked-json-assertion.mjs"
 import restrictNativeTimers from "./scripts/eslint/restrict-native-timers.mjs"
 import { defineConfig, globalIgnores } from "eslint/config"
 import nextVitals from "eslint-config-next/core-web-vitals"
@@ -134,13 +135,20 @@ const nativeTimerOwners = [
   },
 ]
 
+const productionIgnores = [
+  "src/**/{__fixtures__,__mocks__,__tests__,fixtures,generated,migrations,stories,testing}/**",
+  "src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+]
+
 export default defineConfig([
   {
+    files: ["src/**/*.{cts,mts,ts,tsx}"],
+    ignores: productionIgnores,
+    rules: { "findmydoc/no-unchecked-json-assertion": "error" },
+  },
+  {
     files: ["src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
-    ignores: [
-      "src/**/{__fixtures__,__mocks__,__tests__,fixtures,generated,migrations,stories,testing}/**",
-      "src/**/*.{fixture,fixtures,gen,generated,spec,stories,test}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
-    ],
+    ignores: productionIgnores,
     rules: { "findmydoc/restrict-native-timers": "error" },
   },
   ...nativeTimerOwners,
@@ -176,7 +184,11 @@ export default defineConfig([
     linterOptions: { noInlineConfig: true },
     plugins: {
       findmydoc: {
-        rules: { "no-react-use-effect": noReactUseEffect, "restrict-native-timers": restrictNativeTimers },
+        rules: {
+          "no-react-use-effect": noReactUseEffect,
+          "no-unchecked-json-assertion": noUncheckedJsonAssertion,
+          "restrict-native-timers": restrictNativeTimers,
+        },
       },
     },
     rules: {
