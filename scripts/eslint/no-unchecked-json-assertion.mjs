@@ -4,11 +4,12 @@ const bodyTypes = new Set(["Request", "Response", "NextRequest", "NextResponse"]
 const directWrites = new Set(["VariableDeclarator", "AssignmentExpression", "AssignmentPattern"])
 const wrappers = new Set(["ChainExpression", "TSNonNullExpression", "TSSatisfiesExpression"])
 
-function returnValue(fn) {
-  if (!fn?.body || fn.generator) return
-  if (fn.expression) return fn.body
-  const last = fn.body.body?.at(-1)
-  if (last?.type === "ReturnStatement") return last.argument
+function resolved(source) {
+  return source === "jsonPromise" ? "json" : source
+}
+
+function promised(source) {
+  return source === "json" ? "jsonPromise" : source
 }
 
 const noUncheckedJsonAssertion = {
@@ -21,11 +22,36 @@ const noUncheckedJsonAssertion = {
     },
   },
   create(context) {
+    const returns = new WeakMap()
+    const assertions = []
+
     function binding(node) {
       for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) {
         const variable = scope.set.get(node.name)
         if (variable) return variable
       }
+    }
+
+    function localFunction(node) {
+      if (node?.type !== "Identifier") return node
+      const def = binding(node)?.defs[0]
+      if (def?.type === "FunctionName") return def.node
+      if (def?.parent?.kind === "const") return def.node.init
+    }
+
+    function results(fn) {
+      if (!fn || fn.generator) return []
+      return fn.expression ? [fn.body] : (returns.get(fn) ?? [])
+    }
+
+    function alternatives(nodes, seen) {
+      let source
+      for (const node of nodes) {
+        const next = origin(node, seen)
+        if (next === "json") return next
+        if (next === "jsonPromise" || !source) source = next
+      }
+      return source
     }
 
     function memberName(node) {
@@ -54,6 +80,12 @@ const noUncheckedJsonAssertion = {
       if (def.type === "ImportBinding" && def.parent?.source?.value === "next/server") {
         return def.node.imported?.name
       }
+    }
+
+    function isUnknownPromise(type) {
+      if (type.type !== "TSTypeReference" || webName(type.typeName) !== "Promise") return false
+      const args = type.typeArguments?.params
+      return args?.length === 1 && args[0].type === "TSUnknownKeyword"
     }
 
     function isBodyType(type, seen) {
@@ -90,32 +122,33 @@ const noUncheckedJsonAssertion = {
           return
       }
       if (def.type === "Parameter" && def.node.params[0] === def.name) {
-        const call = def.node.parent
-        if (
-          call.type === "CallExpression" &&
-          call.arguments[0] === def.node &&
-          memberName(call.callee) === "then"
-        ) {
-          return origin(call.callee.object, seen)
-        }
+        const call = [def.node.parent, ...seen].find(
+          (candidate) =>
+            candidate.type === "CallExpression" &&
+            memberName(candidate.callee) === "then" &&
+            localFunction(candidate.arguments[0]) === def.node,
+        )
+        if (call) return resolved(origin(call.callee.object, seen))
       }
     }
 
     function origin(node, seen = new Set()) {
       if (!node || seen.has(node) || seen.size >= maxNodes) return
       seen.add(node)
-      if (node.type === "AwaitExpression") return origin(node.argument, seen)
+      if (node.type === "AwaitExpression") return resolved(origin(node.argument, seen))
       if (wrappers.has(node.type)) return origin(node.expression, seen)
       if (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") {
         if (node.typeAnnotation.type === "TSUnknownKeyword") return origin(node.expression, seen)
+        if (isUnknownPromise(node.typeAnnotation)) {
+          return origin(node.expression, seen) === "jsonPromise" ? "jsonPromise" : undefined
+        }
         if (isBodyType(node.typeAnnotation, seen)) return "body"
         return
       }
-      if (node.type === "ConditionalExpression")
-        return origin(node.consequent, seen) ?? origin(node.alternate, seen)
+      if (node.type === "ConditionalExpression") return alternatives([node.consequent, node.alternate], seen)
       if (node.type === "LogicalExpression") {
         if (node.operator === "&&") return origin(node.right, seen)
-        return origin(node.left, seen) ?? origin(node.right, seen)
+        return alternatives([node.left, node.right], seen)
       }
       if (node.type === "Identifier") return localOrigin(node, seen)
       if (node.type === "MemberExpression" && webName(node) === "fetch") return "fetch"
@@ -124,30 +157,51 @@ const noUncheckedJsonAssertion = {
       const { callee } = node
       if (origin(callee, seen) === "fetch") return "body"
       if (callee.type === "Identifier" && !node.arguments.length) {
-        const def = binding(callee)?.defs[0]
-        const fn = def?.parent?.kind === "const" ? def.node.init : def?.node
-        if (fn?.params?.length === 0) return origin(returnValue(fn), seen)
+        const fn = localFunction(callee)
+        if (fn?.params?.length === 0) {
+          const result = alternatives(results(fn), seen)
+          return fn.async ? promised(result) : result
+        }
       }
       const method = memberName(callee)
-      if (method === "then") return origin(returnValue(node.arguments[0]), seen)
-      if (method === "catch" || method === "finally") return origin(callee.object, seen)
+      if (method === "then" || method === "catch") {
+        const values = results(localFunction(node.arguments[0]))
+        return promised(alternatives(method === "catch" ? [callee.object, ...values] : values, seen))
+      }
+      if (method === "finally") return origin(callee.object, seen)
       if (method === "json" && ["Response", "NextResponse"].includes(webName(callee.object))) return "body"
       if (
         (method === "json" || method === "clone") &&
         !node.arguments.length &&
         origin(callee.object, seen) === "body"
       ) {
-        return method === "clone" ? "body" : "json"
+        return method === "clone" ? "body" : "jsonPromise"
       }
     }
 
     function check(node) {
-      if (node.typeAnnotation.type !== "TSUnknownKeyword" && origin(node.expression) === "json") {
+      if (node.typeAnnotation.type === "TSUnknownKeyword") return
+      const source = origin(node.expression)
+      if (source === "json" || (source === "jsonPromise" && !isUnknownPromise(node.typeAnnotation))) {
         context.report({ node, messageId: "unchecked" })
       }
     }
 
-    return { TSAsExpression: check, TSTypeAssertion: check }
+    return {
+      ReturnStatement(node) {
+        if (!node.argument) return
+        const fn = context.sourceCode.getScope(node).variableScope.block
+        if (!returns.has(fn)) returns.set(fn, [])
+        const values = returns.get(fn)
+        if (values.length < maxNodes) values.push(node.argument)
+      },
+      "TSAsExpression, TSTypeAssertion"(node) {
+        assertions.push(node)
+      },
+      "Program:exit"() {
+        assertions.forEach(check)
+      },
+    }
   },
 }
 

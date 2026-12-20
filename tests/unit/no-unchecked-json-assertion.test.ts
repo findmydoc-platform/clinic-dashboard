@@ -31,12 +31,20 @@ describe(rule, () => {
     "new Response().json().then(value => value as T)",
     "fetch(url).then(res => res.json()).then(value => { const body = value; return body as T })",
     "(await fetch(url).then(async res => { return await res.json() })) as T",
+    "(await fetch(url).then(res => { if (res.ok) return res.json(); return null })) as T | null",
+    "(await fetch(url).then(res => { if (!res.ok) return null; else return res.json() })) as T | null",
+    "const send = () => { if (ok) return fetch(url); return fallback }; (await (await send()).json()) as T",
+    "const read = (res: Response) => res.json(); (await fetch(url).then(read)) as T",
+    "const read: Reader = res => res.json(); (await fetch(url).then(read)) as T",
+    "const res = await fetch(url); (await cache.get().catch(() => res.json())) as T",
+    "(await new Response().json().finally(() => validate())) as T",
   ])("rejects an unchecked JSON assertion in %s", async (code) => {
     expect(await lint(code)).toMatchObject([{ ruleId: rule }])
   })
 
   it.each([
     "Response.json(body) as Response",
+    "const result = new Response().json() as Promise<unknown>; schema.parse(await result)",
     "const json = getKey(); new Request(url)[json]() as T",
     "const response = { json: serialize }; response.json() as T",
     'import type { Response } from "express"; const write = (res: Response) => res.json() as T',
@@ -46,9 +54,33 @@ describe(rule, () => {
     "const body = await new Response().json() as unknown; if (isItem(body)) save(body)",
     "const read = async (input: Response) => schema.parse(await input.json()) as T",
     "(await new Response().json().then(item => schema.parse(item))) as T",
+    "(await fetch(url).then(res => { function nested() { return res.json() } return cached })) as T",
+    "const read = async (res: Response) => schema.parse(await res.json()); (await fetch(url).then(read)) as T",
+    "const read: Reader = res => res.json(); (await cache.get().then(read)) as T",
+    "(await cache.get().finally(() => new Response().json())) as T",
     "let body: unknown = await new Response().json(); body = schema.parse(body); body as T",
   ])("allows checked values and unrelated methods in %s", async (code) => {
     expect(await lint(code)).toEqual([])
+  })
+
+  it("allows JSON promises of unknown and reports later casts of their values", async () => {
+    const code = `const result = new Response().json() as Promise<unknown>
+      schema.parse(await result)
+      const unsafe = (await result) as Item
+      const unsafePromise = result as Promise<Item>`
+    expect(await lint(code)).toMatchObject([
+      { ruleId: rule, line: 3 },
+      { ruleId: rule, line: 4 },
+    ])
+  })
+
+  it.each([
+    "new Response().json() as Promise<Item>",
+    "(await new Response().json()) as Promise<unknown>",
+    "type Promise<T> = T; new Response().json() as Promise<unknown>",
+    "new Response().json().then(value => value as Promise<unknown>)",
+  ])("rejects an unsafe promise assertion in %s", async (code) => {
+    expect(await lint(code)).toMatchObject([{ ruleId: rule }])
   })
 
   it("resolves shadowed names at the use site", async () => {
