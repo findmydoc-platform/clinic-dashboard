@@ -76,6 +76,22 @@ const clinicDashboardAuthErrorCodes = [
 
 export type ClinicDashboardAuthErrorCode = (typeof clinicDashboardAuthErrorCodes)[number]
 
+export function parseClinicDashboardAuthErrorCode(value: unknown) {
+  return clinicDashboardAuthErrorCodes.find((code) => code === value)
+}
+
+export function isClinicDashboardAuthRedirect(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.includes("\\") &&
+    !value.includes("\t") &&
+    !value.includes("\n") &&
+    !value.includes("\r")
+  )
+}
+
 export type ClinicDashboardAccessResult =
   | Readonly<{ context: ClinicScopeBootstrap; status: "approved" }>
   | Readonly<{ status: "denied" | "temporarily-unavailable" | "unauthenticated" | "unauthorized" }>

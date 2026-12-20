@@ -15,10 +15,11 @@ import {
   type ClinicDashboardAuthApiResult,
   type ClinicDashboardAuthEndpoint,
 } from "./browser/auth-api"
-import type {
-  ClinicDashboardAuthErrorCode,
-  ClinicDashboardEmailFlow,
-  ClinicDashboardReturnTarget,
+import {
+  isClinicDashboardAuthRedirect,
+  type ClinicDashboardAuthErrorCode,
+  type ClinicDashboardEmailFlow,
+  type ClinicDashboardReturnTarget,
 } from "./model/auth"
 
 type AuthAction = (
@@ -169,12 +170,7 @@ function getRedirectTarget(
   | Readonly<{ code: ClinicDashboardAuthErrorCode; status: "error" }> {
   if (!result.ok) return { code: result.code, status: "error" }
   const redirectTo = result.body.redirectTo
-  if (
-    typeof redirectTo !== "string" ||
-    !redirectTo.startsWith("/") ||
-    redirectTo.startsWith("//") ||
-    redirectTo.includes("\\")
-  ) {
+  if (!isClinicDashboardAuthRedirect(redirectTo)) {
     return { code: "REQUEST_REJECTED", status: "error" }
   }
   return { path: redirectTo, status: "redirect" }
