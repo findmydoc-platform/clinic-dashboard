@@ -53,6 +53,10 @@ For Dashboard architecture questions and changes, start with the [Dashboard arch
 
 If a change may affect another repository or a shared architecture claim, follow the [platform maintenance guide](https://github.com/findmydoc-platform/platform-architecture/blob/main/MAINTENANCE.md) for companion updates and evidence. Refactors that preserve shared relationships stay local. If you cannot access the shared repository, use the local entry and report which shared sources you could not verify.
 
+## Code exploration
+
+When CodeGraph is available, start with a focused `codegraph_explore` query for unfamiliar call chains, indirect consumers, or flows across Website and Clinic Dashboard. Verify decisive links in source and use targeted `rg` searches for gaps. For straightforward edits confined to a known file, read it directly.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
