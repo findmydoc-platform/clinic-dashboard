@@ -1,7 +1,11 @@
 "use client"
 
 import { CLINIC_DASHBOARD_CSRF_HEADER, readBrowserCsrfToken } from "@/lib/security/csrf-contract"
-import type { ClinicDashboardAuthErrorCode } from "../model/auth"
+import {
+  isClinicDashboardAuthRedirect,
+  parseClinicDashboardAuthErrorCode,
+  type ClinicDashboardAuthErrorCode,
+} from "../model/auth"
 
 export type ClinicDashboardAuthEndpoint =
   | "/api/auth/callback"
@@ -23,17 +27,9 @@ export type ClinicDashboardReauthenticationCommand = (
   password: string,
 ) => Promise<ClinicDashboardReauthenticationResult>
 
-const knownErrorCodes = new Set<ClinicDashboardAuthErrorCode>([
-  "INVALID_INPUT",
-  "INVALID_CREDENTIALS",
-  "INVALID_OR_EXPIRED_LINK",
-  "ACCOUNT_UNAVAILABLE",
-  "REQUEST_REJECTED",
-  "AUTH_TEMPORARILY_UNAVAILABLE",
-  "AUTH_LINK_TEMPORARILY_UNAVAILABLE",
-  "AUTH_COMPLETION_UNCERTAIN",
-  "SERVICE_TEMPORARILY_UNAVAILABLE",
-])
+function isAuthResponseBody(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
 
 export async function submitClinicDashboardAuthAction(
   endpoint: ClinicDashboardAuthEndpoint,
@@ -54,20 +50,19 @@ export async function submitClinicDashboardAuthAction(
       method: "POST",
       redirect: "error",
     })
-    const responseBody = (await response.json().catch(() => ({}))) as Record<string, unknown>
-
-    if (response.ok) return { body: responseBody, ok: true }
-
-    const code = responseBody.code
-    return {
-      code:
-        typeof code === "string" && knownErrorCodes.has(code as ClinicDashboardAuthErrorCode)
-          ? (code as ClinicDashboardAuthErrorCode)
-          : response.status === 503
-            ? "SERVICE_TEMPORARILY_UNAVAILABLE"
-            : "REQUEST_REJECTED",
-      ok: false,
+    const responseBody: unknown = await response.json().catch(() => null)
+    const fallback = response.status === 503 ? "SERVICE_TEMPORARILY_UNAVAILABLE" : "REQUEST_REJECTED"
+    if (!isAuthResponseBody(responseBody)) return { code: fallback, ok: false }
+    if (!response.ok) {
+      const code = parseClinicDashboardAuthErrorCode(responseBody.code)
+      return { code: code ?? fallback, ok: false }
     }
+
+    const isSuccess =
+      endpoint === "/api/auth/password/reset"
+        ? responseBody.accepted === true
+        : isClinicDashboardAuthRedirect(responseBody.redirectTo)
+    return isSuccess ? { body: responseBody, ok: true } : { code: "REQUEST_REJECTED", ok: false }
   } catch {
     return { code: "SERVICE_TEMPORARILY_UNAVAILABLE", ok: false }
   }
