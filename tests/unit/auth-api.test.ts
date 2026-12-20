@@ -46,6 +46,32 @@ describe("clinic dashboard browser auth actions", () => {
     )
   })
 
+  it("reports a temporary outage when the password reset response stream fails after HTTP 202", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"accepted":'))
+      },
+      pull(controller) {
+        controller.error(new TypeError("Connection lost"))
+      },
+    })
+    vi.stubGlobal("fetch", async () => new Response(body, { status: 202 }))
+
+    await expect(submitClinicDashboardAuthAction("/api/auth/password/reset", {})).resolves.toEqual({
+      code: "SERVICE_TEMPORARILY_UNAVAILABLE",
+      ok: false,
+    })
+  })
+
+  it("rejects malformed JSON in an HTTP 202 password reset response", async () => {
+    vi.stubGlobal("fetch", async () => new Response('{"accepted":', { status: 202 }))
+
+    await expect(submitClinicDashboardAuthAction("/api/auth/password/reset", {})).resolves.toEqual({
+      code: "REQUEST_REJECTED",
+      ok: false,
+    })
+  })
+
   it.each([{}, { accepted: false }, { accepted: "true" }, { redirectTo: "/login" }])(
     "rejects a password reset response without explicit acceptance in %j",
     async (body) => {

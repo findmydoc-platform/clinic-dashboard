@@ -50,7 +50,10 @@ export async function submitClinicDashboardAuthAction(
       method: "POST",
       redirect: "error",
     })
-    const responseBody: unknown = await response.json().catch(() => null)
+    const responseBody: unknown = await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return null
+      throw error
+    })
     const fallback = response.status === 503 ? "SERVICE_TEMPORARILY_UNAVAILABLE" : "REQUEST_REJECTED"
     if (!isAuthResponseBody(responseBody)) return { code: fallback, ok: false }
     if (!response.ok) {
