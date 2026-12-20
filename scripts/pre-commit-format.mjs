@@ -9,18 +9,21 @@ import { getFileInfo } from "prettier"
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url))
 
-function gitPaths(args) {
+function gitFields(args) {
   return execFileSync("git", args, { cwd: repositoryRoot, encoding: "utf8" }).split("\0").filter(Boolean)
 }
 
-const stagedFiles = gitPaths(["diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z"])
+const stagedEntries = gitFields(["diff", "--cached", "--raw", "--no-renames", "--diff-filter=AMT", "-z"])
 const eslint = new ESLint({ cwd: repositoryRoot })
 const formatTargets = []
 const lintTargets = []
 
-for (const filePath of stagedFiles) {
+for (let index = 0; index < stagedEntries.length; index += 2) {
+  const [, stagedMode] = stagedEntries[index].split(" ")
+  if (stagedMode !== "100644" && stagedMode !== "100755") continue
+
+  const filePath = stagedEntries[index + 1]
   const absolutePath = resolve(repositoryRoot, filePath)
-  if (!lstatSync(absolutePath, { throwIfNoEntry: false })?.isFile()) continue
 
   const info = await getFileInfo(absolutePath, {
     ignorePath: [resolve(repositoryRoot, ".gitignore"), resolve(repositoryRoot, ".prettierignore")],
@@ -33,8 +36,12 @@ for (const filePath of stagedFiles) {
 
 const targets = new Set([...formatTargets, ...lintTargets])
 if (targets.size > 0) {
-  const unstagedFiles = new Set(gitPaths(["diff", "--name-only", "-z"]))
-  const partiallyStagedFiles = [...targets].filter((filePath) => unstagedFiles.has(filePath))
+  const unstagedFiles = new Set(gitFields(["diff", "--name-only", "-z"]))
+  const partiallyStagedFiles = [...targets].filter(
+    (filePath) =>
+      unstagedFiles.has(filePath) ||
+      !lstatSync(resolve(repositoryRoot, filePath), { throwIfNoEntry: false })?.isFile(),
+  )
 
   if (partiallyStagedFiles.length > 0) {
     console.error(
