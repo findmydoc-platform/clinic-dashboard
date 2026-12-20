@@ -89,7 +89,8 @@ export const reauthenticateClinicDashboardSession: ClinicDashboardReauthenticati
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
     })
-    const responseBody = (await response.json().catch(() => ({}))) as Record<string, unknown>
+    const responseBody: unknown = await response.json()
+    if (!isAuthResponseBody(responseBody)) return { status: "temporarily-unavailable" }
     if (response.ok) {
       return responseBody.reauthenticated === true
         ? { status: "reauthenticated" }

@@ -14,6 +14,7 @@ describe("clinic dashboard browser reauthentication", () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
@@ -30,10 +31,35 @@ describe("clinic dashboard browser reauthentication", () => {
       expect.objectContaining({
         body: JSON.stringify({ password: "test-password" }),
         credentials: "same-origin",
-        headers: expect.objectContaining({ "x-csrf-token": "test-csrf-token" }),
+        headers: expect.objectContaining({
+          "Content-Type": "application/json",
+          "x-csrf-token": "test-csrf-token",
+        }),
         method: "POST",
+        redirect: "error",
       }),
     )
+  })
+
+  it.each([
+    [200, ""],
+    [200, '{"reauthenticated":'],
+    [200, "null"],
+    [200, "true"],
+    [200, '[{"reauthenticated":true}]'],
+    [200, "{}"],
+    [200, '{"reauthenticated":false}'],
+    [200, '{"reauthenticated":"true"}'],
+    [401, '{"reauthenticated":true}'],
+    [401, "null"],
+    [401, '{"code":42}'],
+    [503, '{"code":"AUTH_TEMPORARILY_UNAVAILABLE"}'],
+  ] as const)("keeps reauthentication retryable for HTTP %i with body %j", async (status, body) => {
+    vi.stubGlobal("fetch", async () => new Response(body, { status }))
+
+    await expect(reauthenticateClinicDashboardSession("test-password")).resolves.toEqual({
+      status: "temporarily-unavailable",
+    })
   })
 
   it.each([
@@ -59,5 +85,21 @@ describe("clinic dashboard browser reauthentication", () => {
       status: "temporarily-unavailable",
     })
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it("allows another attempt when a pending request times out after eight seconds", async () => {
+    const controller = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal)
+    const fetcher: typeof fetch = (_, init) =>
+      new Promise<Response>((_, reject) => {
+        const signal = init?.signal
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    vi.stubGlobal("fetch", fetcher)
+
+    const result = reauthenticateClinicDashboardSession("test-password")
+    expect(timeout).toHaveBeenCalledWith(8_000)
+    controller.abort(new DOMException("Timed out", "TimeoutError"))
+    await expect(result).resolves.toEqual({ status: "temporarily-unavailable" })
   })
 })
