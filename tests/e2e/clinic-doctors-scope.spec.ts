@@ -99,6 +99,35 @@ test("staff assign an offer to an inactive doctor and see the saved team after r
   expect(errors).toEqual([])
 })
 
+test("doctor assignment validation keeps the focused field and its error in view", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
+  await page.emulateMedia({ colorScheme: "light" })
+  await page.setViewportSize({ width: 768, height: 1024 })
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await signIn(page)
+  await page.getByRole("button", { name: "Edit Amelia Carter" }).click()
+  const dialog = page.getByRole("dialog", { name: "Edit doctor" })
+  const assignments = dialog.getByRole("group", { name: "Treatment offers" })
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Shift+Tab")
+  await assignments.evaluate((element) => element.scrollIntoView({ block: "center" }))
+  await assignments.getByRole("button", { name: "Add treatment offer" }).press("Enter")
+  await assignments.getByRole("combobox", { name: "Treatment offer 1" }).selectOption("controlled-offering-1")
+  const level = assignments.getByRole("combobox", { name: /^Treatment specialization 1/u })
+  await dialog.getByRole("button", { name: "Save doctor" }).press("Enter")
+  await expect(level).toBeFocused()
+  await expect(level).toHaveAttribute("aria-invalid", "true")
+  await expect(level).toBeInViewport({ ratio: 1 })
+  await expect(assignments.getByRole("alert")).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: "output/playwright/doctor-assignments/validation-768-light.png" })
+  expect(errors).toEqual([])
+})
+
 test("doctor edits and protected switching stay bound to the selected clinic", async ({
   page,
   context,
