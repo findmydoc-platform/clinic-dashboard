@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useRef, type ReactNode, type Ref } from "react"
-import { AlertTriangle, FilePenLine } from "lucide-react"
+import { AlertTriangle, ArrowDown, FilePenLine } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -234,6 +234,16 @@ export function ClinicProfileScreen({
             {canManageProfile ? "Clinic workspace · Profile settings" : "Clinic workspace · Profile overview"}
           </p>
           <PageHeading>Clinic profile</PageHeading>
+          {model.source.displayFields ? (
+            <a
+              href="#clinic-patient-services"
+              aria-label="Jump to facilities & patient services"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-bold text-[var(--primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+            >
+              <ArrowDown aria-hidden="true" className="size-4 shrink-0" />
+              Facilities &amp; patient services
+            </a>
+          ) : null}
         </div>
         {sourceActions && !showSaveBar ? (
           <div aria-label="Profile page actions" className="flex flex-wrap items-center gap-2" role="group">

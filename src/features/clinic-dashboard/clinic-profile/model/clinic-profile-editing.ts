@@ -1,4 +1,4 @@
-import { facilityDetails, normalizeVisitInformation } from "./visit-information"
+import { visitDetails, normalizeVisitInformation, clinicProfileLanguageLabels } from "./visit-information"
 import {
   clinicProfileWeekdayValues,
   createClinicProfileDraftInput,
@@ -9,21 +9,6 @@ import {
   type ClinicProfileSourceFields,
   type ClinicProfileWeekday,
 } from "./clinic-profile-source"
-
-export const clinicProfileLanguageLabels = {
-  arabic: "Arabic",
-  chinese: "Chinese",
-  english: "English",
-  french: "French",
-  german: "German",
-  italian: "Italian",
-  japanese: "Japanese",
-  korean: "Korean",
-  portuguese: "Portuguese",
-  russian: "Russian",
-  spanish: "Spanish",
-  turkish: "Turkish",
-} as const
 
 export const clinicProfileWeekdayLabels = {
   friday: "Friday",
@@ -39,7 +24,7 @@ export type ClinicProfileEditableField =
   | "name"
   | "descriptionText"
   | "supportedLanguages"
-  | `visitInformation.facilities.${keyof ReturnType<typeof facilityDetails>}`
+  | `visitInformation.${ReturnType<typeof visitDetails>[number][0]}`
   | "address.street"
   | "address.houseNumber"
   | "address.cityId"
@@ -292,18 +277,16 @@ export function createClinicProfileChangeSet(snapshot: ClinicProfileSnapshot): C
     })
   }
 
-  const beforeFacilities = facilityDetails(published.visitInformation)
-  const afterFacilities = facilityDetails(current.visitInformation)
-  for (const [field, label] of [
-    ["attributes", "Facilities"],
-    ["accessibility", "Accessibility"],
-    ["inpatientBeds", "Inpatient beds"],
-  ] as const) {
-    if (beforeFacilities[field] === afterFacilities[field]) continue
+  const beforeVisit = new Map(
+    visitDetails(published.visitInformation).map(([field, , value]) => [field, value]),
+  )
+  for (const [field, label, after] of visitDetails(current.visitInformation)) {
+    const before = beforeVisit.get(field) ?? ""
+    if (before === after) continue
     changes.push({
-      after: afterFacilities[field],
-      before: beforeFacilities[field],
-      field: `visitInformation.facilities.${field}`,
+      after,
+      before,
+      field: `visitInformation.${field}`,
       kind: "structured",
       label,
       section: "visit",
