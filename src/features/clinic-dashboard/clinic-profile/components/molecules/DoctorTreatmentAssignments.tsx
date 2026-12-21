@@ -118,7 +118,7 @@ export function DoctorTreatmentAssignments({ assigned, error, onChange, options,
                   <Select
                     aria-describedby={invalidLevel ? "doctor-treatment-error" : undefined}
                     aria-invalid={invalidLevel || undefined}
-                    className="min-w-0"
+                    className="min-w-0 aria-[invalid=true]:scroll-mb-16"
                     disabled={!row.offeringId}
                     id={levelId}
                     onValueChange={(value) =>

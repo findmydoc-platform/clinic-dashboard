@@ -277,6 +277,7 @@ export function TreatmentDialog({
             {(controlProps) => (
               <Input
                 {...controlProps}
+                className="scroll-mb-16"
                 disabled={isBusy}
                 inputMode="decimal"
                 min="0"

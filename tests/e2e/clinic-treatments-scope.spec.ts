@@ -33,6 +33,30 @@ test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
 })
 
+test("keeps the focused price and its validation message visible in a short offer dialog", async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 320, height: 500 })
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" })
+  await signIn(page)
+  await page.getByRole("button", { name: "Edit Controlled treatment", exact: true }).click()
+  const editor = page.getByRole("dialog", { name: "Edit treatment", exact: true })
+  const price = editor.getByRole("spinbutton", { name: "Price (EUR)" })
+  for (let tab = 0; tab < 4; tab++) await page.keyboard.press("Tab")
+  await expect(price).toBeFocused()
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.keyboard.insertText("2.555")
+  await expect(price).toHaveValue("2.555")
+  await expect(price).toHaveAttribute("aria-invalid", "true")
+  await expect(price).toBeFocused()
+  await expect(price).toBeInViewport({ ratio: 1 })
+  await expect(editor.getByRole("alert")).toBeInViewport({ ratio: 1 })
+  await screenshot(page, "offer-price-validation-320-light")
+  expect(errors).toEqual([])
+})
+
 test("saves a clinic offer with a zero estimate, ordered details and independent catalogue text", async ({
   page,
 }) => {
