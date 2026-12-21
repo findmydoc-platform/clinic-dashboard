@@ -33,6 +33,62 @@ test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
 })
 
+test("saves a clinic offer with a zero estimate, ordered details and independent catalogue text", async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page)
+  const edit = page.getByRole("button", { name: "Edit Controlled treatment", exact: true })
+  await edit.click()
+  const editor = page.getByRole("dialog", { name: "Edit treatment", exact: true })
+  const price = editor.getByRole("spinbutton", { name: "Price (EUR)" })
+  const save = editor.getByRole("button", { name: "Save changes" })
+  const details = {
+    "Offer summary": "Our two-visit assessment",
+    "Included services": "Initial consultation\nWritten plan",
+    "Process steps": "Send your reports\nMeet the specialist",
+    Duration: "Two appointments over three days",
+    "Care coordination": "An English-speaking coordinator",
+    Aftercare: "Follow-up call after one week",
+    Exclusions: "Travel and accommodation",
+  }
+  await price.clear()
+  await expect(price).toHaveAttribute("aria-invalid", "true")
+  await expect(save).toBeDisabled()
+  await price.fill("0")
+  for (const [name, value] of Object.entries(details)) {
+    await editor.getByRole("textbox", { name, exact: true }).fill(value)
+  }
+  await screenshot(page, "offer-details-mobile-light")
+  await save.click()
+  await expect(editor).toBeHidden()
+  await page.reload()
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click()
+  await page.getByRole("button", { name: "Clinic profile", exact: true }).click()
+  await edit.click()
+  await expect(price).toHaveValue("0")
+  await expect(editor.getByRole("checkbox", { name: "Publicly active" })).toBeChecked()
+  await expect(
+    editor.getByText("A central treatment description used for controlled integration tests."),
+  ).toBeVisible()
+  for (const [name, value] of Object.entries(details)) {
+    await expect(editor.getByRole("textbox", { name, exact: true })).toHaveValue(value)
+  }
+  const summary = editor.getByRole("textbox", { name: "Offer summary" })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await summary.focus()
+  await screenshot(page, "offer-details-desktop-light")
+  await summary.clear()
+  await save.click()
+  await expect(editor).toBeHidden()
+  await edit.click()
+  await expect(summary).toHaveValue("")
+  await expect(editor.getByRole("textbox", { name: "Aftercare" })).toHaveValue(details.Aftercare)
+  expect(errors).toEqual([])
+})
+
 test("edits, deactivates and assigns treatments in the original selected clinic through a guarded native modal switch", async ({
   page,
 }) => {

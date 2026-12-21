@@ -4,6 +4,7 @@ import { withWebsiteDeploymentAccess } from "@/lib/website-deployment-access"
 
 import { z } from "zod"
 import { validateEnvironment } from "@/lib/env"
+import { offerDetailsSchema } from "../model/offer-details"
 import type {
   ClinicTreatmentCreateInput,
   ClinicTreatmentOffering,
@@ -24,6 +25,7 @@ const masterTreatmentSchema = z.object({
 const offeringSchema = z.object({
   active: z.boolean(),
   id: z.string(),
+  offerDetails: offerDetailsSchema.optional(),
   priceEUR: z.number().nonnegative(),
   revision: z.string().datetime({ offset: true }),
   treatment: masterTreatmentSchema,
@@ -46,6 +48,7 @@ function requestHeaders(accessToken: string) {
   return {
     Accept: "application/json",
     "X-Findmydoc-Clinic-Scope-Contract": "clinic-scope-v1",
+    "X-Findmydoc-Clinic-Treatments-Contract": "clinic-treatments-v2",
     Authorization: `Bearer ${accessToken}`,
   }
 }
@@ -105,6 +108,7 @@ function mapOffering(offering: z.infer<typeof offeringSchema>): ClinicTreatmentO
   return {
     active: offering.active,
     id: offering.id,
+    offerDetails: offering.offerDetails,
     price: offering.priceEUR,
     revision: offering.revision,
     treatment: mapMasterTreatment(offering.treatment),
@@ -124,6 +128,7 @@ export function createPayloadClinicTreatmentProvider(
         target,
         accessToken,
         mutationInit("POST", {
+          offerDetails: input.offerDetails,
           priceEUR: input.price,
           treatmentId: input.treatmentId,
         }),
@@ -159,6 +164,7 @@ export function createPayloadClinicTreatmentProvider(
         mutationInit("PATCH", {
           active: input.active,
           expectedRevision: input.expectedRevision,
+          offerDetails: input.offerDetails,
           offeringId,
           priceEUR: input.price,
         }),

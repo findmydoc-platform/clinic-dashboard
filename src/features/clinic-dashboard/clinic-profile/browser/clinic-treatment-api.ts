@@ -1,6 +1,7 @@
 "use client"
 
 import { z } from "zod"
+import { offerDetailsSchema } from "../model/offer-details"
 import { CLINIC_DASHBOARD_CSRF_HEADER, readBrowserCsrfToken } from "@/lib/security/csrf-contract"
 import {
   ClinicTreatmentCommandError,
@@ -16,6 +17,7 @@ const masterTreatmentSchema = z.object({
 const offeringSchema = z.object({
   active: z.boolean(),
   id: z.string(),
+  offerDetails: offerDetailsSchema.optional(),
   price: z.number().nonnegative(),
   revision: z.string().datetime({ offset: true }),
   treatment: masterTreatmentSchema,

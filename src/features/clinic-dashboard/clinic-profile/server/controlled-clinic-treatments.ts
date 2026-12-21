@@ -75,6 +75,7 @@ export function createControlledClinicTreatmentProvider(clinicId: string): Clini
       const offering = {
         active: false,
         id: `${clinicId}-offering-${offerings.length + 1}`,
+        offerDetails: input.offerDetails,
         price: input.price,
         revision: nextRevision(),
         treatment,
@@ -94,6 +95,7 @@ export function createControlledClinicTreatmentProvider(clinicId: string): Clini
       const offering = {
         ...existing,
         active: input.active,
+        offerDetails: input.offerDetails ?? existing.offerDetails,
         price: input.price,
         revision: nextRevision(existing.revision),
       }

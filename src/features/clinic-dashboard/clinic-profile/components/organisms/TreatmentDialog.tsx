@@ -7,12 +7,24 @@ import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Modal } from "@/components/ui/modal"
 import { Select } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
 import type {
   ClinicTreatmentFormInput,
   ClinicTreatmentOffering,
   MasterTreatment,
 } from "../../model/clinic-treatment"
 import { isValidClinicTreatmentPrice } from "../../model/clinic-treatments"
+import { offerDetailsDraft, parseOfferDetails } from "../../model/offer-details"
+
+const offerFields = [
+  ["summary", "Offer summary"],
+  ["includedServices", "Included services"],
+  ["processSteps", "Process steps"],
+  ["duration", "Duration"],
+  ["careCoordination", "Care coordination"],
+  ["aftercare", "Aftercare"],
+  ["exclusions", "Exclusions"],
+] as const
 
 type TreatmentDialogProps = Readonly<{
   contextNavigation?: ReactNode
@@ -50,23 +62,45 @@ export function TreatmentDialog({
   const [price, setPrice] = useState(initialTreatment ? String(initialTreatment.price) : "")
   const [priceTouched, setPriceTouched] = useState(false)
   const [active, setActive] = useState(initialTreatment?.active ?? false)
+  const initialDetails = offerDetailsDraft(initialTreatment?.offerDetails)
+  const [details, setDetails] = useState(initialDetails)
+  const detailsChanged = offerFields.some(([key]) => details[key] !== initialDetails[key])
+  const parsedDetails = parseOfferDetails(details)
   const isCreating = !initialTreatment
   const parsedPrice = Number(price)
   const selectedMasterTreatment =
     initialTreatment?.treatment ?? availableTreatments.find((treatment) => treatment.id === treatmentId)
   const hasChanged =
-    isCreating || price !== String(initialTreatment.price) || active !== initialTreatment.active
+    isCreating ||
+    price !== String(initialTreatment.price) ||
+    active !== initialTreatment.active ||
+    detailsChanged
   const priceError =
-    priceTouched && (!price.trim() || !isValidClinicTreatmentPrice(parsedPrice))
-      ? "Enter a non-negative EUR price with at most two decimal places."
-      : undefined
+    !priceTouched || isReadOnly
+      ? undefined
+      : !price.trim()
+        ? "A price estimate is required."
+        : !isValidClinicTreatmentPrice(parsedPrice)
+          ? "Enter a non-negative EUR price with at most two decimal places."
+          : undefined
   const canSave = Boolean(
-    treatmentId && price.trim() && isValidClinicTreatmentPrice(parsedPrice) && hasChanged && !isBusy,
+    treatmentId &&
+    price.trim() &&
+    isValidClinicTreatmentPrice(parsedPrice) &&
+    parsedDetails.success &&
+    hasChanged &&
+    !isBusy,
   )
 
-  const save = async () => {
-    if (!canSave) return
-    if (await onSave({ active, price: parsedPrice, treatmentId })) onOpenChange(false)
+  const save = async (afterSave: () => void) => {
+    if (!canSave || !parsedDetails.success) return
+    const saved = await onSave({
+      active,
+      ...(detailsChanged ? { offerDetails: parsedDetails.data } : {}),
+      price: parsedPrice,
+      treatmentId,
+    })
+    if (saved) afterSave()
   }
 
   const openSupport = () =>
@@ -75,12 +109,15 @@ export function TreatmentDialog({
       onTreatmentMissing?.()
     })
 
-  const dirty = !isReadOnly && hasChanged && Boolean(treatmentId || price || active)
+  const dirty = !isReadOnly && hasChanged && Boolean(treatmentId || price || active || detailsChanged)
   const requestNavigation = useCallback<EditorDepartureRequest>(
     (continuation, onCancel, intent) => {
       if (intent === "access-loss") {
         if (dirty || isBusy)
-          return { draft: { treatmentId, price, active }, discard: () => onOpenChange(false) }
+          return {
+            draft: { treatmentId, price, active, offerDetails: details },
+            discard: () => onOpenChange(false),
+          }
         return
       }
       if (isBusy) {
@@ -97,7 +134,7 @@ export function TreatmentDialog({
         continuation()
       }
     },
-    [active, dirty, isBusy, onOpenChange, price, treatmentId],
+    [active, details, dirty, isBusy, onOpenChange, price, treatmentId],
   )
   const protectTreatmentEditor = useCallback(
     (dialog: HTMLDialogElement | null) => {
@@ -127,10 +164,6 @@ export function TreatmentDialog({
     onOpenChange(false)
     pending?.continuation()
   }
-  const saveAndLeave = async () => {
-    if (!canSave) return
-    if (await onSave({ active, price: parsedPrice, treatmentId })) continueDeparture()
-  }
   const requestClose = () => requestNavigation(() => onOpenChange(false))
 
   return (
@@ -140,10 +173,10 @@ export function TreatmentDialog({
         headerMeta={contextNavigation}
         description={
           isReadOnly
-            ? "View the central treatment details and this clinic's EUR price."
+            ? "View the catalogue entry and this clinic's offer."
             : initialTreatment
-              ? "Update this clinic's EUR price and public status."
-              : "Choose a central treatment and set this clinic's EUR price. New treatments start inactive."
+              ? "Update your clinic's offer, estimate and public status."
+              : "Choose a treatment and enter your clinic's estimate."
         }
         footer={
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -163,7 +196,7 @@ export function TreatmentDialog({
                 {isReadOnly ? "Done" : "Cancel"}
               </Button>
               {!isReadOnly ? (
-                <Button disabled={!canSave} onClick={save}>
+                <Button disabled={!canSave} onClick={() => void save(() => onOpenChange(false))}>
                   {isBusy ? "Saving…" : initialTreatment ? "Save changes" : "Add treatment"}
                 </Button>
               ) : null}
@@ -230,7 +263,7 @@ export function TreatmentDialog({
           ) : null}
 
           <Field
-            description="Fixed currency: EUR. Enter zero or a positive amount with up to two decimal places."
+            description="Enter your clinic’s non-binding estimate for a typical case. Use zero or a positive amount with up to two decimal places."
             error={priceError}
             isInvalid={Boolean(priceError)}
             isRequired={!isReadOnly}
@@ -242,6 +275,7 @@ export function TreatmentDialog({
                 disabled={isBusy}
                 inputMode="decimal"
                 min="0"
+                onBlur={() => setPriceTouched(true)}
                 onValueChange={
                   isReadOnly
                     ? undefined
@@ -275,6 +309,47 @@ export function TreatmentDialog({
               Publicly active
             </label>
           )}
+
+          <fieldset className="grid min-w-0 gap-4 border-t border-[var(--border)] pt-4">
+            <legend className="pr-3 text-base font-bold text-[var(--secondary)]">Clinic offer details</legend>
+            <p className="text-sm leading-5 text-[var(--foreground)]">
+              All fields are optional. Patients see these details on your public offer.
+            </p>
+            {offerFields.map(([key, label]) => {
+              const isList = key === "includedServices" || key === "processSteps"
+              const hasError = parsedDetails.error?.issues.some((issue) => issue.path[0] === key)
+              const control = {
+                disabled: isBusy,
+                onValueChange: (value: string) => setDetails((draft) => ({ ...draft, [key]: value })),
+                readOnly: isReadOnly,
+                value: details[key],
+              }
+              return (
+                <Field
+                  key={key}
+                  label={label}
+                  description={
+                    isList ? "Enter one item per line in the order patients should see them." : undefined
+                  }
+                  error={hasError ? "Use up to 15 lines with no more than 200 characters each." : undefined}
+                >
+                  {(props) =>
+                    key === "duration" ? (
+                      <Input {...props} {...control} maxLength={200} />
+                    ) : (
+                      <Textarea
+                        {...props}
+                        {...control}
+                        className="min-h-20"
+                        maxLength={isList ? undefined : 1000}
+                        rows={3}
+                      />
+                    )
+                  }
+                </Field>
+              )
+            })}
+          </fieldset>
         </div>
       </Modal>
       <Modal
@@ -293,7 +368,7 @@ export function TreatmentDialog({
             <Button disabled={isBusy} onClick={continueDeparture} variant="destructive">
               Discard and continue
             </Button>
-            <Button disabled={!canSave} onClick={() => void saveAndLeave()}>
+            <Button disabled={!canSave} onClick={() => void save(continueDeparture)}>
               {isBusy ? "Saving…" : "Save and continue"}
             </Button>
           </div>
