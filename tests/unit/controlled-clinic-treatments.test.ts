@@ -1,3 +1,7 @@
+import {
+  createControlledDoctorProfileProvider,
+  resetControlledDoctorProfileProvider,
+} from "@/features/clinic-dashboard/clinic-profile/server/controlled-doctor-profiles"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   createControlledClinicTreatmentProvider,
@@ -5,6 +9,7 @@ import {
 } from "@/features/clinic-dashboard/clinic-profile/server/controlled-clinic-treatments"
 
 afterEach(resetControlledClinicTreatmentProviders)
+afterEach(resetControlledDoctorProfileProvider)
 
 describe("controlled clinic treatment provider", () => {
   it("starts eligible clinic workspaces with distinguishable source offerings", async () => {
@@ -32,6 +37,9 @@ describe("controlled clinic treatment provider", () => {
       value: { offerings: expect.arrayContaining([expect.objectContaining({ id: created.value.id })]) },
     })
 
+    await createControlledDoctorProfileProvider("clinic-1").assignTreatments("clinic-1-controlled-doctor-1", [
+      { offeringId: created.value.id, specializationLevel: "specialist" },
+    ])
     await expect(
       secondRequest.updateTreatment(created.value.id, {
         active: true,

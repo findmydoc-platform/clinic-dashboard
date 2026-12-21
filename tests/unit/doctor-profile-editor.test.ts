@@ -34,7 +34,9 @@ const cardiologyAssignment = {
 
 function commandFixture(overrides: Partial<DoctorProfileCommands> = {}): DoctorProfileCommands {
   return {
-    assignTreatments: vi.fn(async () => []),
+    assignTreatments: vi.fn(async () => [
+      { id: "assignment", offeringId: "offer-1", specializationLevel: "specialist" as const },
+    ]),
     createDoctor: vi.fn(async () => inactiveDoctor),
     createSpecialty: vi.fn(async () => cardiologyAssignment),
     replaceImage: vi.fn(async () => ({
@@ -50,6 +52,12 @@ function commandFixture(overrides: Partial<DoctorProfileCommands> = {}): DoctorP
   }
 }
 
+const assignedDraft = {
+  active: true,
+  pendingTreatments: [
+    { clientId: "row-1", offeringId: "offer-1", specializationLevel: "specialist" as const },
+  ],
+}
 function validNewDraft() {
   return {
     ...createDoctorProfileDraft(),
@@ -70,6 +78,21 @@ function validNewDraft() {
 }
 
 describe("doctor profile editor", () => {
+  it("starts inactive and refuses an unassigned activation before saving any profile details", async () => {
+    const commands = commandFixture()
+    expect(createDoctorProfileDraft().active).toBe(false)
+    const result = await saveDoctorProfileDraft(commands, { ...validNewDraft(), active: true })
+    expect(result.failedSteps).toEqual([{ kind: "validation" }])
+    expect(commands.createDoctor).not.toHaveBeenCalled()
+    const edited = await saveDoctorProfileDraft(
+      commands,
+      { ...createDoctorProfileDraft(inactiveDoctor), active: true, lastName: "Smith" },
+      inactiveDoctor,
+    )
+    expect(edited.failedSteps).toEqual([{ kind: "validation" }])
+    expect(commands.updateDoctor).not.toHaveBeenCalled()
+  })
+
   it("requires a level for each added offer before creating the doctor", async () => {
     const commands = commandFixture()
     const result = await saveDoctorProfileDraft(commands, {
@@ -146,7 +169,7 @@ describe("doctor profile editor", () => {
       }),
     })
 
-    const result = await saveDoctorProfileDraft(commands, validNewDraft())
+    const result = await saveDoctorProfileDraft(commands, { ...validNewDraft(), ...assignedDraft })
 
     expect(result.status).toBe("saved")
     expect(result.doctor).toMatchObject({
@@ -178,6 +201,7 @@ describe("doctor profile editor", () => {
     })
     const draft = {
       ...validNewDraft(),
+      ...assignedDraft,
       specialties: [
         ...validNewDraft().specialties,
         {
@@ -313,7 +337,7 @@ describe("doctor profile editor", () => {
     const commands = commandFixture({ replaceImage, updateDoctor })
     const draft = {
       ...createDoctorProfileDraft(inactiveDoctor),
-      active: true,
+      ...assignedDraft,
       biography: "Ready for publication.",
       imageFile: new File(["portrait"], "portrait.png", { type: "image/png" }),
     }

@@ -652,6 +652,18 @@ clinic before forwarding the additions and the doctor ID from the path. Website 
 `clinic-scope-v1` and returns the doctor's full set of assignments. Existing links and publication settings
 stay intact. A failed batch remains in the draft and delays pending activation until the save succeeds.
 
+### Activation and public visibility
+
+New doctors and offers start inactive. Assign an offer from the same clinic in the doctor dialog.
+Staff can activate either side first. A doctor or offer appears on a public clinic page only while both
+sides of at least one current assignment are active. Adding a link leaves both activation settings unchanged.
+
+The dialog checks for a missing assignment before saving a new activation. When staff add an offer and
+request activation together, the editor saves the link first. Website checks the current links at activation
+time. If the link is missing, Website responds with HTTP 422 and `error.code` set to `ASSIGNMENT_REQUIRED`.
+The BFF returns HTTP 422 with `code` set to the same value. Both dialogs retain the draft and explain where
+to add the assignment. Earlier successful changes to the profile remain saved.
+
 ## Clinic support mail boundary
 
 Authenticated clinic staff submit subject (5–160 characters, one line) and message

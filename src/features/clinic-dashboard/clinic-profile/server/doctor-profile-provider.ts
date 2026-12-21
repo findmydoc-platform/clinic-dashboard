@@ -15,7 +15,7 @@ import type {
 export type DoctorProfileReadError = "forbidden" | "temporarily-unavailable" | "unauthorized"
 
 export type DoctorProfileChangeError =
-  DoctorProfileReadError | "conflict" | "invalid-data" | "invalid-input" | "not-found"
+  DoctorProfileReadError | "assignment-required" | "conflict" | "invalid-data" | "invalid-input" | "not-found"
 
 export type DoctorProfileProviderResult<TValue, TError extends string> =
   | Readonly<{

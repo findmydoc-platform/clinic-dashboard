@@ -67,6 +67,11 @@ async function submitJson(
     throw new DoctorProfileCommandError("unknown", "Doctor profile update outcome is unknown.")
   }
   if (!response.ok) {
+    if (response.status === 422)
+      throw new DoctorProfileCommandError(
+        "assignment-required",
+        "Assign a doctor and an offer before activation.",
+      )
     if (response.status === 401 || response.status === 403)
       onAccessFailure?.(response.status === 401 ? "unauthorized" : "forbidden")
     throw new DoctorProfileCommandError("rejected", "Doctor profile update failed.")

@@ -167,6 +167,10 @@ export function useClinicTreatmentsController({
         return true
       } catch (error) {
         if (activeCommands.current !== commands) return false
+        if (error instanceof ClinicTreatmentCommandError && error.code === "assignment-required") {
+          setDialogMessage("Assign this offer in a doctor’s profile before activating it.")
+          return false
+        }
         if (error instanceof ClinicTreatmentCommandError && error.code === "conflict") {
           const refreshed = await commands
             .loadTreatments()

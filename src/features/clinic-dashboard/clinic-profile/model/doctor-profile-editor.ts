@@ -51,6 +51,7 @@ export type DoctorProfileSaveResult = Readonly<{
 export type DoctorProfileSaveFailure =
   | Readonly<{
       kind:
+        | "assignment-required"
         | "activation"
         | "image"
         | "image-cleanup"
@@ -67,6 +68,7 @@ export type DoctorProfileSaveFailure =
 export type DoctorProfileDraftErrors = Readonly<
   Partial<
     Record<
+      | "active"
       | "experienceYears"
       | "firstName"
       | "gender"
@@ -126,7 +128,7 @@ function profileMatchesDraft(doctor: DoctorProfile, fields: DoctorProfileFields,
 
 export function createDoctorProfileDraft(doctor?: DoctorProfile): DoctorProfileDraft {
   return {
-    active: doctor?.active ?? true,
+    active: doctor?.active ?? false,
     activationPending: false,
     biography: doctor?.biography ?? "",
     creationStatus: "ready",
@@ -149,7 +151,10 @@ export function createDoctorProfileDraft(doctor?: DoctorProfile): DoctorProfileD
   }
 }
 
-export function getDoctorProfileDraftErrors(draft: DoctorProfileDraft): DoctorProfileDraftErrors {
+export function getDoctorProfileDraftErrors(
+  draft: DoctorProfileDraft,
+  doctor?: DoctorProfile,
+): DoctorProfileDraftErrors {
   const errors: Partial<Record<keyof DoctorProfileDraftErrors, string>> = {}
   const firstName = draft.firstName.trim()
   const lastName = draft.lastName.trim()
@@ -206,11 +211,14 @@ export function getDoctorProfileDraftErrors(draft: DoctorProfileDraft): DoctorPr
   } else if (draft.pendingTreatments.some(({ specializationLevel }) => !specializationLevel)) {
     errors.pendingTreatments = "Select a specialization level for each treatment offer."
   }
+  if (draft.active && !doctor?.active && !doctor?.treatments?.length && !draft.pendingTreatments.length) {
+    errors.active = "Assign a treatment offer before activating this doctor."
+  }
   return errors
 }
 
-export function getDoctorProfileDraftError(draft: DoctorProfileDraft) {
-  return Object.values(getDoctorProfileDraftErrors(draft))[0]
+export function getDoctorProfileDraftError(draft: DoctorProfileDraft, doctor?: DoctorProfile) {
+  return Object.values(getDoctorProfileDraftErrors(draft, doctor))[0]
 }
 
 export async function saveDoctorProfileDraft(
@@ -218,7 +226,7 @@ export async function saveDoctorProfileDraft(
   draft: DoctorProfileDraft,
   initialDoctor?: DoctorProfile,
 ): Promise<DoctorProfileSaveResult> {
-  if (getDoctorProfileDraftError(draft)) {
+  if (getDoctorProfileDraftError(draft, initialDoctor)) {
     return { draft, failedSteps: [{ kind: "validation" }], status: "failed" }
   }
   if (draft.creationStatus === "unknown") {
@@ -407,8 +415,13 @@ export async function saveDoctorProfileDraft(
         treatments: doctor.treatments,
       }
       updatedDraft = { ...updatedDraft, activationPending: false }
-    } catch {
-      failedSteps.push({ kind: "activation" })
+    } catch (error) {
+      failedSteps.push({
+        kind:
+          error instanceof DoctorProfileCommandError && error.outcome === "assignment-required"
+            ? "assignment-required"
+            : "activation",
+      })
     }
   }
 

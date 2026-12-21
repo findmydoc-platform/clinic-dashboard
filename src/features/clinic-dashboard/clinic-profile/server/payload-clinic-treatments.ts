@@ -35,7 +35,9 @@ const snapshotSchema = z.object({
   offerings: z.array(offeringSchema),
 })
 
-type PayloadResponse = Readonly<{ ok: true; value: unknown }> | Readonly<{ ok: false; status?: number }>
+type PayloadResponse =
+  | Readonly<{ ok: true; value: unknown }>
+  | Readonly<{ ok: false; assignmentRequired?: boolean; status?: number }>
 
 function endpoint(clinicId: string) {
   return new URL(
@@ -85,7 +87,14 @@ async function requestPayloadJson(
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
     })
-    if (!response.ok) return { ok: false, status: response.status }
+    if (!response.ok) {
+      const failure = response.status === 422 ? await response.json().catch(() => null) : null
+      return {
+        ok: false,
+        status: response.status,
+        assignmentRequired: failure?.error?.code === "ASSIGNMENT_REQUIRED",
+      }
+    }
     return { ok: true, value: await response.json().catch(() => null) }
   } catch {
     return { ok: false }
@@ -170,7 +179,11 @@ export function createPayloadClinicTreatmentProvider(
         }),
         fetcher,
       )
-      if (!response.ok) return { error: changeErrorForStatus(response.status), ok: false }
+      if (!response.ok)
+        return {
+          error: response.assignmentRequired ? "assignment-required" : changeErrorForStatus(response.status),
+          ok: false,
+        }
       const parsed = offeringSchema.safeParse(response.value)
       return parsed.success
         ? { ok: true, value: mapOffering(parsed.data) }

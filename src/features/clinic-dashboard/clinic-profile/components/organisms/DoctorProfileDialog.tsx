@@ -153,6 +153,8 @@ function saveFailureMessage(
   result: DoctorProfileSaveResult,
   medicalSpecialties: readonly MedicalSpecialtyOption[],
 ) {
+  if (hasSaveFailure(result.failedSteps, "assignment-required"))
+    return "This doctor is still inactive. Reload Doctors and assign a treatment offer before activating the profile."
   if (hasSaveFailure(result.failedSteps, "profile-uncertain")) {
     return "The create request may have completed. Close this dialog and reload Doctors before trying again."
   }
@@ -218,7 +220,7 @@ export function DoctorProfileDialog({
   const imagePreviewUrlRef = useRef<string | undefined>(undefined)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const initialFocusRef = useRef<HTMLSelectElement>(null)
-  const validationErrors = getDoctorProfileDraftErrors(draft)
+  const validationErrors = getDoctorProfileDraftErrors(draft, persistedDoctor)
   const specialtyErrorTarget = validationErrors.specialties ? specialtyValidationTarget(draft) : undefined
   const isDirty = draftFingerprint(draft) !== baseline
   const assignedSpecialtyIds = new Set(
@@ -358,6 +360,7 @@ export function DoctorProfileDialog({
       invalidTreatment
         ? `doctor-treatment-${invalidTreatment.offeringId ? "level-" : ""}${invalidTreatment.clientId}`
         : undefined,
+      validationErrors.active ? "doctor-activation" : undefined,
     ].filter(Boolean)
     const firstInvalidField = candidates[0] ? status.ownerDocument.getElementById(candidates[0]) : undefined
     firstInvalidField?.focus({ preventScroll: false })
@@ -525,6 +528,9 @@ export function DoctorProfileDialog({
           </div>
 
           <button
+            id="doctor-activation"
+            aria-invalid={Boolean(showValidation && validationErrors.active)}
+            aria-describedby="doctor-activation-hint"
             aria-checked={draft.active}
             aria-label="Published profile"
             className="flex min-h-11 w-full items-start justify-between gap-4 border-t border-[var(--border)] pt-5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
@@ -534,8 +540,15 @@ export function DoctorProfileDialog({
           >
             <span>
               <strong className="block text-sm">Publication status</strong>
-              <span className="mt-1 block text-xs leading-5 text-[var(--foreground)]">
-                When active, this profile is visible to patients.
+              <span
+                id="doctor-activation-hint"
+                className="mt-1 block text-xs leading-5 text-[var(--foreground)]"
+              >
+                {showValidation && validationErrors.active ? (
+                  <strong role="alert">{validationErrors.active}</strong>
+                ) : (
+                  "Assign an offer to activate this doctor. Patients see the profile when both are active and the clinic is public."
+                )}
               </span>
             </span>
             <span

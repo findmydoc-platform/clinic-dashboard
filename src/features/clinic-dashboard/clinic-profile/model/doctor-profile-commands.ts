@@ -15,9 +15,9 @@ export type DoctorProfileImageInput = Readonly<{
 }>
 
 export class DoctorProfileCommandError extends Error {
-  readonly outcome: "rejected" | "unknown"
+  readonly outcome: "assignment-required" | "rejected" | "unknown"
 
-  constructor(outcome: "rejected" | "unknown", message: string) {
+  constructor(outcome: "assignment-required" | "rejected" | "unknown", message: string) {
     super(message)
     this.name = "DoctorProfileCommandError"
     this.outcome = outcome

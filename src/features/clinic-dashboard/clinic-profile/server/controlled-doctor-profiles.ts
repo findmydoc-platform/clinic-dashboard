@@ -1,3 +1,4 @@
+import { clinicStates } from "./controlled-doctor-state"
 import "server-only"
 
 import type {
@@ -42,20 +43,6 @@ const initialControlledDoctors = [
   },
 ] as const satisfies readonly DoctorProfile[]
 
-type ClinicDoctorState = {
-  doctors: DoctorProfile[]
-  doctorSequence: number
-  specialtySequence: number
-  imageSequence: number
-}
-const controlledGlobal = globalThis as typeof globalThis & {
-  __clinicDashboardDoctorsByClinic?: Map<string, ClinicDoctorState>
-}
-const clinicStates = (controlledGlobal.__clinicDashboardDoctorsByClinic ??= new Map<
-  string,
-  ClinicDoctorState
->())
-
 function cloneSpecialty(specialty: DoctorSpecialtyAssignment): DoctorSpecialtyAssignment {
   return { ...specialty }
 }
@@ -92,6 +79,13 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
     state = {
       doctors: initialControlledDoctors.map((doctor) => ({
         ...cloneDoctor(doctor),
+        treatments: [
+          {
+            id: `${clinicId}-assignment-1`,
+            offeringId: clinicId === "controlled-clinic" ? "controlled-offering-1" : `${clinicId}-offering-1`,
+            specializationLevel: "specialist",
+          },
+        ],
         ...(clinicId === "controlled-clinic" ? {} : { firstName: "Noah", lastName: "Bennett" }),
         id: clinicId === "controlled-clinic" ? doctor.id : `${clinicId}-${doctor.id}`,
       })),
@@ -199,6 +193,8 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
       const doctor = current.doctors.find((candidate) => candidate.id === doctorId)
       if (!doctor) return { error: "not-found", ok: false }
 
+      if (input.active && !doctor.active && !doctor.treatments?.length)
+        return { ok: false, error: "assignment-required" }
       const { biography, experienceYears, title, ...fields } = input
       const updated = {
         ...doctor,

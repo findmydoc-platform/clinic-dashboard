@@ -86,7 +86,9 @@ export function TreatmentDialog({
         : !isValidClinicTreatmentPrice(parsedPrice)
           ? "Enter a non-negative EUR price with at most two decimal places."
           : undefined
+  const missingAssignment = active && !initialTreatment?.active && assignedDoctors?.length === 0
   const canSave = Boolean(
+    !missingAssignment &&
     treatmentId &&
     price.trim() &&
     isValidClinicTreatmentPrice(parsedPrice) &&
@@ -324,19 +326,30 @@ export function TreatmentDialog({
           ) : null}
           {isCreating ? (
             <p className="text-sm leading-6 text-[var(--secondary)]">
-              New treatments are added inactive. Activate the treatment after it has been saved.
+              New treatments start inactive. Assign this offer in a doctor’s profile before activating it.
             </p>
           ) : (
-            <label className="flex min-h-11 items-center gap-3 text-sm font-bold text-[var(--foreground)]">
-              <input
-                checked={active}
-                className="size-5 accent-[var(--primary)]"
-                disabled={isReadOnly || isBusy}
-                onChange={(event) => setActive(event.currentTarget.checked)}
-                type="checkbox"
-              />
-              Publicly active
-            </label>
+            <div>
+              <label className="flex min-h-11 items-center gap-3 text-sm font-bold text-[var(--foreground)]">
+                <input
+                  aria-invalid={missingAssignment}
+                  aria-describedby="offer-activation-hint"
+                  checked={active}
+                  className="size-5 accent-[var(--primary)]"
+                  disabled={isReadOnly || isBusy}
+                  onChange={(event) => setActive(event.currentTarget.checked)}
+                  type="checkbox"
+                />
+                Publicly active
+              </label>
+              <p className="text-sm leading-5" id="offer-activation-hint">
+                {missingAssignment ? (
+                  <strong role="alert">Assign this offer in a doctor’s profile before activating it.</strong>
+                ) : (
+                  "Patients see this offer when it and an assigned doctor are active and the clinic is public."
+                )}
+              </p>
+            </div>
           )}
 
           <fieldset className="grid min-w-0 gap-4 border-t border-[var(--border)] pt-4">

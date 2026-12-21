@@ -67,6 +67,7 @@ function changeErrorResponse(error: ClinicTreatmentChangeError) {
   if (error === "unauthorized") return privateJson({ code: "CLINIC_TREATMENT_UNAUTHORIZED" }, 401)
   if (error === "forbidden") return privateJson({ code: "CLINIC_TREATMENT_ACCESS_DENIED" }, 403)
   if (error === "not-found") return privateJson({ code: "CLINIC_TREATMENT_NOT_FOUND" }, 404)
+  if (error === "assignment-required") return privateJson({ code: "ASSIGNMENT_REQUIRED" }, 422)
   if (error === "invalid-input") return privateJson({ code: "INVALID_INPUT" }, 400)
   if (error === "conflict") return privateJson({ code: "CLINIC_TREATMENT_CONFLICT" }, 409)
   if (error === "invalid-data") return privateJson({ code: "CLINIC_TREATMENT_INVALID_RESPONSE" }, 502)

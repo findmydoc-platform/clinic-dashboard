@@ -37,6 +37,16 @@ describe("Clinic treatment Payload adapter", () => {
     vi.unstubAllEnvs()
   })
 
+  it("distinguishes a missing assignment from invalid treatment details", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      jsonResponse({ error: { code: "ASSIGNMENT_REQUIRED" } }, 422),
+    )
+    const provider = createPayloadClinicTreatmentProvider("access-token", "clinic-1", fetcher)
+    await expect(
+      provider.updateTreatment(offering.id, { price: 0, expectedRevision: offering.revision, active: true }),
+    ).resolves.toEqual({ error: "assignment-required", ok: false })
+  })
+
   it("loads the focused treatment contract for its original explicit clinic", async () => {
     vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(async () =>

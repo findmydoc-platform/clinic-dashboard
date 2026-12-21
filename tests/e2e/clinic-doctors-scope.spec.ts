@@ -40,7 +40,7 @@ test("staff assign an offer to an inactive doctor and see the saved team after r
   const addOffer = dialog.getByRole("button", { name: "Add treatment offer" })
   await expect(addOffer).toBeVisible()
   const active = dialog.getByRole("switch", { name: "Published profile" })
-  if (await active.isChecked()) await active.click()
+  await expect(active).not.toBeChecked()
   await dialog.getByRole("textbox", { name: "First name" }).fill("Mina")
   await dialog.getByRole("textbox", { name: "Last name" }).fill("Ellis")
   await dialog.getByRole("combobox", { name: "Gender" }).selectOption("female")
@@ -49,6 +49,19 @@ test("staff assign an offer to an inactive doctor and see the saved team after r
   await qualifications.press("Enter")
   await dialog.getByRole("combobox", { name: "Languages" }).fill("Eng")
   await dialog.getByRole("option", { name: "English" }).click()
+  await active.click()
+  await dialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(active).toBeFocused()
+  await expect(active).toHaveAttribute("aria-invalid", "true")
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect
+      .poll(() => page.locator("html").evaluate((root) => root.classList.contains("dark")))
+      .toBe(colorScheme === "dark")
+    await active.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `output/playwright/doctor-assignments/activation-${colorScheme}.png` })
+  }
+  await active.click()
   await addOffer.press("Enter")
   const offer = dialog.getByRole("combobox", { name: "Treatment offer 1" })
   const level = dialog.getByRole("combobox", { name: "Treatment specialization 1" })

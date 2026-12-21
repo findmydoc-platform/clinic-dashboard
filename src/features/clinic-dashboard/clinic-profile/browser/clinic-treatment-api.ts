@@ -109,6 +109,11 @@ async function submitJson(
   }
   reportAccessFailure(response, onAccessFailure)
   if (!response.ok) {
+    if (response.status === 422)
+      throw new ClinicTreatmentCommandError(
+        "assignment-required",
+        "Assign a doctor and an offer before activation.",
+      )
     throw new ClinicTreatmentCommandError(commandErrorForStatus(response.status), "Treatment update failed.")
   }
 

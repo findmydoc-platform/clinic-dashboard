@@ -50,6 +50,20 @@ export const EditableTreatment: Story = {
   },
 }
 
+export const MissingAssignment: Story = {
+  args: { assignedDoctors: [], initialTreatment: { ...treatment, active: false } },
+  play: async ({ canvasElement }) => {
+    const dialog = within(canvasElement).getByRole("dialog", { name: "Edit treatment" })
+    const toggle = within(dialog).getByRole("checkbox", { name: "Publicly active" })
+    await userEvent.click(toggle)
+    await expect(toggle).toHaveAttribute("aria-invalid", "true")
+    await expect(within(dialog).getByRole("alert")).toBeVisible()
+    await expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled()
+    await userEvent.click(toggle)
+    await expect(toggle).not.toBeChecked()
+  },
+}
+
 export const AddTreatmentInactiveByDefault: Story = {
   args: { initialTreatment: undefined },
   play: async ({ args, canvasElement }) => {
@@ -58,7 +72,6 @@ export const AddTreatmentInactiveByDefault: Story = {
 
     await expect(submit).toBeDisabled()
     await expect(within(dialog).queryByRole("checkbox", { name: "Publicly active" })).not.toBeInTheDocument()
-    await expect(within(dialog).getByText(/New treatments are added inactive/u)).toBeVisible()
     await userEvent.selectOptions(
       within(dialog).getByRole("combobox", { name: "Treatment" }),
       availableTreatments[0].id,

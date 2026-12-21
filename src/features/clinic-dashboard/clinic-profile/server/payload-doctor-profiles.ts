@@ -87,6 +87,7 @@ type PayloadResponse =
     }>
   | Readonly<{
       ok: false
+      assignmentRequired?: boolean
       status?: number
     }>
 
@@ -138,7 +139,14 @@ async function requestPayloadJson(
 ): Promise<PayloadResponse> {
   try {
     const response = await fetcher(endpoint, init)
-    if (!response.ok) return { ok: false, status: response.status }
+    if (!response.ok) {
+      const failure = response.status === 422 ? await response.json().catch(() => null) : null
+      return {
+        ok: false,
+        status: response.status,
+        assignmentRequired: failure?.error?.code === "ASSIGNMENT_REQUIRED",
+      }
+    }
     return { ok: true, value: await response.json().catch(() => null) }
   } catch {
     return { ok: false }
@@ -832,7 +840,13 @@ export function createPayloadDoctorProfileProvider(
           mutationInit(accessToken, "PATCH", writeDoctorBody({ ...input })),
           fetcher,
         )
-        if (!response.ok) return { error: changeErrorForStatus(response.status), ok: false }
+        if (!response.ok)
+          return {
+            error: response.assignmentRequired
+              ? "assignment-required"
+              : changeErrorForStatus(response.status),
+            ok: false,
+          }
 
         const parsed = doctorResponseSchema.safeParse(response.value)
         if (!parsed.success) return { error: "invalid-data", ok: false }

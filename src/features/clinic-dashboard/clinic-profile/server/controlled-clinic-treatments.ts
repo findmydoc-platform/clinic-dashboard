@@ -1,3 +1,4 @@
+import { clinicStates } from "./controlled-doctor-state"
 import "server-only"
 
 import type { ClinicTreatmentOffering, ClinicTreatmentsSnapshot } from "../model/clinic-treatment"
@@ -92,6 +93,14 @@ export function createControlledClinicTreatmentProvider(clinicId: string): Clini
       if (!existing) return { error: "not-found", ok: false }
       if (existing.revision !== input.expectedRevision) return { error: "conflict", ok: false }
 
+      if (
+        input.active &&
+        !existing.active &&
+        !clinicStates
+          .get(clinicId)
+          ?.doctors.some((doctor) => doctor.treatments?.some((row) => row.offeringId === offeringId))
+      )
+        return { ok: false, error: "assignment-required" }
       const offering = {
         ...existing,
         active: input.active,

@@ -329,6 +329,7 @@ describe("Doctor profile Payload adapter", () => {
   it.each([
     [400, "invalid-input"],
     [422, "invalid-input"],
+    [422, "assignment-required"],
     [409, "conflict"],
   ] as const)("maps a Payload %i mutation response to %s", async (status, expectedError) => {
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
@@ -346,7 +347,10 @@ describe("Doctor profile Payload adapter", () => {
         url.pathname === "/api/clinic-dashboard/clinics/clinic-1/doctors/doctor-1" &&
         init?.method === "PATCH"
       ) {
-        return jsonResponse({ error: "rejected" }, status)
+        return jsonResponse(
+          { error: expectedError === "assignment-required" ? { code: "ASSIGNMENT_REQUIRED" } : "rejected" },
+          status,
+        )
       }
       return jsonResponse({}, 500)
     })
