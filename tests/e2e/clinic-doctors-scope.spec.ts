@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
 async function signIn(page: Page) {
   await page.goto("/login")
@@ -22,6 +22,17 @@ async function switchClinic(page: Page) {
   await selector.selectOption("controlled-second-clinic")
 }
 
+async function fillRequiredDoctorFields(dialog: Locator, firstName: string, lastName: string) {
+  await dialog.getByRole("textbox", { name: "First name" }).fill(firstName)
+  await dialog.getByRole("textbox", { name: "Last name" }).fill(lastName)
+  await dialog.getByRole("combobox", { name: "Gender" }).selectOption("female")
+  const qualifications = dialog.getByRole("combobox", { name: "Qualifications" })
+  await qualifications.fill("MD")
+  await qualifications.press("Enter")
+  await dialog.getByRole("combobox", { name: "Languages" }).fill("Eng")
+  await dialog.getByRole("option", { name: "English" }).click()
+}
+
 test("staff assign an offer to an inactive doctor and see the saved team after reload", async ({
   page,
   context,
@@ -41,14 +52,7 @@ test("staff assign an offer to an inactive doctor and see the saved team after r
   await expect(addOffer).toBeVisible()
   const active = dialog.getByRole("switch", { name: "Published profile" })
   await expect(active).not.toBeChecked()
-  await dialog.getByRole("textbox", { name: "First name" }).fill("Mina")
-  await dialog.getByRole("textbox", { name: "Last name" }).fill("Ellis")
-  await dialog.getByRole("combobox", { name: "Gender" }).selectOption("female")
-  const qualifications = dialog.getByRole("combobox", { name: "Qualifications" })
-  await qualifications.fill("MD")
-  await qualifications.press("Enter")
-  await dialog.getByRole("combobox", { name: "Languages" }).fill("Eng")
-  await dialog.getByRole("option", { name: "English" }).click()
+  await fillRequiredDoctorFields(dialog, "Mina", "Ellis")
   await active.click()
   await dialog.getByRole("button", { name: "Add doctor" }).press("Enter")
   await expect(active).toBeFocused()
@@ -123,7 +127,12 @@ test("doctor assignment validation keeps the focused field and its error in view
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   await signIn(page)
-  await page.getByRole("button", { name: "Edit Amelia Carter" }).click()
+  await page.getByRole("button", { name: "Add doctor" }).click()
+  const createDialog = page.getByRole("dialog", { name: "Add doctor" })
+  await fillRequiredDoctorFields(createDialog, "Clara", "Levin")
+  await createDialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(createDialog).toBeHidden()
+  await page.getByRole("button", { name: "Edit Clara Levin" }).click()
   const dialog = page.getByRole("dialog", { name: "Edit doctor" })
   const assignments = dialog.getByRole("group", { name: "Treatment offers" })
   await page.keyboard.press("Tab")
