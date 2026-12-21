@@ -116,7 +116,7 @@ test("staff assign an offer to an inactive doctor and see the saved team after r
   expect(errors).toEqual([])
 })
 
-test("doctor assignment validation keeps the focused field and its error in view", async ({
+test("doctor assignment validation keeps the focused field and its error in view below a saved specialty", async ({
   page,
   context,
   baseURL,
@@ -130,6 +130,9 @@ test("doctor assignment validation keeps the focused field and its error in view
   await page.getByRole("button", { name: "Add doctor" }).click()
   const createDialog = page.getByRole("dialog", { name: "Add doctor" })
   await fillRequiredDoctorFields(createDialog, "Clara", "Levin")
+  await createDialog.getByRole("button", { name: "Add specialty" }).click()
+  await createDialog.getByRole("combobox", { name: "Specialty 1" }).selectOption("specialty-cardiology")
+  await createDialog.getByRole("combobox", { name: "Specialization level 1" }).selectOption("specialist")
   await createDialog.getByRole("button", { name: "Add doctor" }).press("Enter")
   await expect(createDialog).toBeHidden()
   await page.getByRole("button", { name: "Edit Clara Levin" }).click()
