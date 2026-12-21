@@ -664,6 +664,33 @@ time. If the link is missing, Website responds with HTTP 422 and `error.code` se
 The BFF returns HTTP 422 with `code` set to the same value. Both dialogs retain the draft and explain where
 to add the assignment. Earlier successful changes to the profile remain saved.
 
+### Unlinking and deactivating
+
+Use **Unlink** next to an assigned offer in the doctor editor. For deactivation, switch off
+**Published profile** or clear **Publicly active** in the respective editor and save. Save any other
+edits separately first. The editor keeps unsaved changes local and blocks a combined save.
+
+The browser sends `POST /api/dashboard/clinics/:clinicId/doctor-treatments/change` with `{ change, confirmation? }`.
+The BFF checks the origin, session-bound CSRF token, selected clinic and `clinic-treatments:edit`. It forwards
+only the validated request to `POST /api/clinic-dashboard/clinics/:clinicId/doctor-treatments/change` with
+`X-Findmydoc-Clinic-Scope-Contract: clinic-scope-v1` and `X-Findmydoc-Clinic-Pairs-Contract: clinic-pairs-v1`.
+Deploy the Website contract before enabling this consumer. An unavailable endpoint never triggers a fallback
+to a direct status update.
+
+| Change kind        | Required fields                                       |
+| ------------------ | ----------------------------------------------------- |
+| `unlink`           | `assignmentId`, `doctorId`, `offeringId`              |
+| `deactivateDoctor` | `doctorId`                                            |
+| `deactivateOffer`  | `offeringId`, `expectedRevision` from the saved offer |
+
+Website decides which entries need deactivation. The BFF maps the Website error to a private HTTP 409
+response with `code` and, when provided, `preview`. For `PAIR_CONFIRMATION_REQUIRED`, the editor names
+each affected doctor and offer. Cancel leaves the saved records unchanged. Confirm sends the same change
+with the preview revision as `confirmation`. A `PAIR_CONFIRMATION_STALE` response requires another review
+and confirmation even if the new list is empty. `LAST_PAIR_REQUIRED` asks staff to assign an active
+replacement first. `PAIR_CONFLICT` asks them to reload the current data. A successful response for the
+selected clinic closes the editor and refreshes the doctor and treatment directories.
+
 ## Clinic support mail boundary
 
 Authenticated clinic staff submit subject (5–160 characters, one line) and message

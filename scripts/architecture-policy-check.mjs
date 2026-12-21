@@ -171,6 +171,7 @@ function isAllowedClinicDashboardServerImport(file) {
       file,
     ) ||
     file === "src/app/api/dashboard/clinics/[clinicId]/clinic-treatments/route.ts" ||
+    file === "src/app/api/dashboard/clinics/[clinicId]/doctor-treatments/change/route.ts" ||
     /^src\/app\/api\/dashboard\/clinics\/\[clinicId\]\/gallery(?:\/(?:discard|image|media))?\/route\.ts$/u.test(
       file,
     ) ||

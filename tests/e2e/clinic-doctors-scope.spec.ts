@@ -281,3 +281,98 @@ test("doctor BFF rejects a foreign clinic and mismatched doctor under another el
     { status: 404, cache: "private, no-store" },
   ])
 })
+
+test("staff must assign a replacement before unlinking the last active pair", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 320, height: 500 })
+  await signIn(page)
+  await page.getByRole("button", { name: "Switch clinic location", exact: false }).click()
+  await page.getByRole("menuitem", { name: "Second Controlled Clinic", exact: true }).click()
+  await page.getByRole("button", { name: "Edit Noah Bennett" }).click()
+  const unlink = page.getByRole("button", { name: "Unlink Available controlled treatment", exact: true })
+  await expect(unlink).toBeVisible()
+  const result = page.waitForResponse((response) => response.url().endsWith("/doctor-treatments/change"))
+  await unlink.press("Enter")
+  const response = await result
+  expect(response.status()).toBe(409)
+  expect(response.headers()["cache-control"]).toContain("no-store")
+  const block = page.getByRole("alertdialog", { name: "Replacement required" })
+  await expect(block.getByText(/assign.*active doctor/i)).toBeVisible()
+  await expect(block.getByRole("button", { name: "Back to editing" })).toBeFocused()
+  await page.screenshot({ path: "output/playwright/pairs/last-pair.png" })
+  await page.keyboard.press("Escape")
+  await expect(unlink).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Edit Available controlled treatment", exact: true }).click()
+  const offer = page.getByRole("dialog", { name: "Edit treatment" })
+  const active = offer.getByRole("checkbox", { name: "Publicly active" })
+  await active.uncheck()
+  await offer.getByRole("button", { name: "Save changes" }).press("Enter")
+  await expect(block).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(active).toBeChecked()
+  await expect(active).toBeFocused()
+  expect(errors).toEqual([])
+})
+
+test("staff review and cancel before confirming an unlink, then see the updated doctor and team", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 320, height: 500 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await signIn(page)
+  await page.getByRole("button", { name: "Add doctor" }).click()
+  const create = page.getByRole("dialog", { name: "Add doctor" })
+  const lastName = testInfo.retry ? "Wilder" : "Hart"
+  await fillRequiredDoctorFields(create, "Pia", lastName)
+  await create.getByRole("button", { name: "Add treatment offer" }).click()
+  await create.getByRole("combobox", { name: "Treatment offer 1" }).selectOption("controlled-offering-1")
+  await create.getByRole("combobox", { name: /^Treatment specialization 1/ }).selectOption("specialist")
+  await create.getByRole("switch", { name: "Published profile" }).click()
+  await create.getByRole("button", { name: "Add doctor" }).click()
+  const name = `Pia ${lastName}`
+  const edit = page.getByRole("button", { name: `Edit ${name}` })
+  await edit.click()
+  const unlink = page.getByRole("button", { name: "Unlink Controlled treatment", exact: true })
+  const review = page.getByRole("alertdialog", { name: "Review deactivations" })
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect
+      .poll(() => page.locator("html").evaluate((html) => html.classList.contains("dark")))
+      .toBe(colorScheme === "dark")
+    await unlink.press("Enter")
+    await expect(review.getByRole("listitem")).toContainText(name)
+    await expect(review.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await expect(review.getByRole("button", { name: "Confirm changes" })).toBeInViewport({ ratio: 1 })
+    expect(await review.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0)
+    await page.screenshot({ path: `output/playwright/pairs/preview-320-${colorScheme}.png` })
+    if (colorScheme === "light") {
+      await page.keyboard.press("Escape")
+      await expect(unlink).toBeFocused()
+    }
+  }
+  await page.keyboard.press("Tab")
+  await expect(review.getByRole("button", { name: "Confirm changes" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(review).toBeHidden()
+  await expect(edit.locator("..").getByText("Inactive", { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole("button", { name: "Edit Amelia Carter" })
+      .locator("..")
+      .getByText("Active", { exact: true }),
+  ).toBeVisible()
+  await page.getByRole("button", { name: "Edit Controlled treatment", exact: true }).click()
+  const team = page.getByRole("list", { name: "Assigned doctors" })
+  await expect(team).not.toContainText(name)
+  await expect(team).toContainText("Amelia Carter")
+  expect(errors).toEqual([])
+})

@@ -7,7 +7,7 @@ import type {
   MedicalSpecialtyOption,
 } from "../model/doctor-profile"
 import type { DoctorProfileProvider } from "./doctor-profile-provider"
-import { createControlledClinicTreatmentProvider } from "./controlled-clinic-treatments"
+import { createControlledClinicTreatmentProvider, changeControlledPair } from "./controlled-clinic-treatments"
 
 const controlledMedicalSpecialties = [
   { id: "specialty-cardiology", name: "Cardiology" },
@@ -97,6 +97,9 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
   }
   const current = state
   return {
+    async changePair(input) {
+      return changeControlledPair(clinicId, input)
+    },
     async assignTreatments(doctorId, assignments) {
       const result = await createControlledClinicTreatmentProvider(clinicId).loadTreatments()
       if (!result.ok) return result

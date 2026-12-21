@@ -34,6 +34,7 @@ const cardiologyAssignment = {
 
 function commandFixture(overrides: Partial<DoctorProfileCommands> = {}): DoctorProfileCommands {
   return {
+    changePair: vi.fn(),
     assignTreatments: vi.fn(async () => [
       { id: "assignment", offeringId: "offer-1", specializationLevel: "specialist" as const },
     ]),
@@ -78,6 +79,21 @@ function validNewDraft() {
 }
 
 describe("doctor profile editor", () => {
+  it("does not replay the visible publication status while editing a doctor after a concurrent deactivation", async () => {
+    const activeDoctor = { ...inactiveDoctor, active: true }
+    const commands = commandFixture()
+    await saveDoctorProfileDraft(
+      commands,
+      { ...createDoctorProfileDraft(activeDoctor), biography: "Updated biography." },
+      activeDoctor,
+    )
+    expect(commands.updateDoctor).toHaveBeenCalledOnce()
+    expect(commands.updateDoctor).not.toHaveBeenCalledWith(
+      activeDoctor.id,
+      expect.objectContaining({ active: expect.any(Boolean) }),
+    )
+  })
+
   it("starts inactive and refuses an unassigned activation before saving any profile details", async () => {
     const commands = commandFixture()
     expect(createDoctorProfileDraft().active).toBe(false)
@@ -350,9 +366,10 @@ describe("doctor profile editor", () => {
     expect(updateDoctor).toHaveBeenCalledOnce()
     expect(updateDoctor).toHaveBeenCalledWith(
       "doctor-1",
-      expect.objectContaining({ active: false, biography: "Ready for publication." }),
+      expect.objectContaining({ biography: "Ready for publication." }),
     )
 
+    expect(updateDoctor.mock.calls[0]?.[1]).not.toHaveProperty("active")
     const retryResult = await saveDoctorProfileDraft(commands, firstResult.draft, firstResult.doctor)
 
     expect(retryResult.status).toBe("saved")

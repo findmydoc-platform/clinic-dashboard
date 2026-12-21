@@ -85,6 +85,10 @@ export function createDoctorProfileCommandsFixture(latencyMs = 0): DoctorProfile
   )
 
   return {
+    async changePair() {
+      await wait()
+      return { clinicId: "fixture", status: "applied" }
+    },
     async assignTreatments(doctorId, assignments) {
       await wait()
       return assignments.map((input) => ({ ...input, id: `${doctorId}-${input.offeringId}` }))

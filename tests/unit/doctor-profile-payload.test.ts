@@ -63,6 +63,30 @@ describe("Doctor profile Payload adapter", () => {
     vi.unstubAllEnvs()
   })
 
+  it("keeps last-pair refusals distinct and checks the clinic before acknowledging a pair change", async () => {
+    const input = {
+      change: { kind: "unlink", doctorId: "22", offeringId: "16", assignmentId: "34" },
+    } as const
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ error: { code: "LAST_PAIR_REQUIRED" } }, 409))
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "13", status: "applied" }))
+    const provider = createPayloadDoctorProfileProvider("access-token", "12", fetcher)
+    await expect(provider.changePair(input)).resolves.toEqual({
+      ok: true,
+      value: { code: "LAST_PAIR_REQUIRED" },
+    })
+    const [url, init] = fetcher.mock.calls[0]!
+    expect(new URL(String(url)).pathname).toBe("/api/clinic-dashboard/clinics/12/doctor-treatments/change")
+    expect(init).toMatchObject({ method: "POST", cache: "no-store", redirect: "error" })
+    const headers = new Headers(init?.headers)
+    expect(headers.get("authorization")).toBe("Bearer access-token")
+    expect(headers.get("X-Findmydoc-Clinic-Scope-Contract")).toBe("clinic-scope-v1")
+    expect(headers.get("X-Findmydoc-Clinic-Pairs-Contract")).toBe("clinic-pairs-v1")
+    expect(JSON.parse(String(init?.body))).toEqual(input)
+    await expect(provider.changePair(input)).resolves.toEqual({ ok: false, error: "invalid-data" })
+  })
+
   it("reads image bytes only from the explicit target doctor route", async () => {
     vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(

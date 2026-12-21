@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useId, useMemo, useRef, useState } from "react"
+import { startTransition, useCallback, useId, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   createClinicDashboardLoginPath,
@@ -826,6 +826,12 @@ export function ClinicDashboardWorkspaceComposition({
             onSourceRefresh()
           }}
           onGalleryNavigationRequestChange={setGalleryRequest}
+          onPairApplied={() =>
+            startTransition(() => {
+              setDoctorDirectoryProjection(undefined)
+              onSourceRefresh()
+            })
+          }
           onDoctorsChange={(doctors) => {
             const source = doctorDirectoryProjection ?? workspaceInput.doctorDirectory
             if (source.status !== "ready") return

@@ -21,12 +21,22 @@ const levelLabels: Record<DoctorTreatmentAssignment["specializationLevel"], stri
 type Props = Readonly<{
   assigned: readonly DoctorTreatmentAssignment[]
   error?: string
+  onUnlink?: (assignmentId: string, offeringId: string, name: string) => void
+  hasPendingChanges?: boolean
   onChange: (rows: readonly DoctorTreatmentDraft[]) => void
   options: DoctorTreatmentOptions
   pending: readonly DoctorTreatmentDraft[]
 }>
 
-export function DoctorTreatmentAssignments({ assigned, error, onChange, options, pending }: Props) {
+export function DoctorTreatmentAssignments({
+  assigned,
+  error,
+  onChange,
+  options,
+  pending,
+  onUnlink,
+  hasPendingChanges,
+}: Props) {
   const nextFocus = useRef<string | null>(null)
   const focusNewControl = (control: HTMLSelectElement | HTMLButtonElement | null) => {
     if (control && nextFocus.current === control.id) {
@@ -59,17 +69,35 @@ export function DoctorTreatmentAssignments({ assigned, error, onChange, options,
                 key={id}
                 className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-sm wrap-anywhere"
               >
-                <span className="font-bold">{offer?.treatment.name ?? "Unavailable treatment offer"}</span>
-                <span className="text-xs">
-                  {levelLabels[specializationLevel]}
-                  {offer ? (offer.active ? " · Active" : " · Inactive") : null}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <span className="block font-bold">
+                    {offer?.treatment.name ?? "Unavailable treatment offer"}
+                  </span>
+                  <span className="text-xs">
+                    {levelLabels[specializationLevel]}
+                    {offer ? (offer.active ? " · Active" : " · Inactive") : null}
+                  </span>
+                </div>
+                {onUnlink && offer && options.canAssign ? (
+                  <Button
+                    aria-label={`Unlink ${offer.treatment.name}`}
+                    disabled={hasPendingChanges}
+                    onClick={() => onUnlink(id, offeringId, offer.treatment.name)}
+                    size="small"
+                    variant="outline"
+                  >
+                    Unlink
+                  </Button>
+                ) : null}
               </li>
             )
           })}
         </ul>
       ) : !pending.length ? (
         <p className="text-sm">No treatment offers assigned yet.</p>
+      ) : null}
+      {assigned.length && onUnlink && hasPendingChanges ? (
+        <p className="text-sm">Save your changes before unlinking an offer.</p>
       ) : null}
       {options.status === "ready" && options.canAssign && (available || pending.length > 0) ? (
         <>

@@ -29,6 +29,7 @@ import {
   handleDoctorImageRead as handleDoctorImageReadWithProvider,
   handleDoctorSpecialtyCreate as handleDoctorSpecialtyCreateWithProvider,
   handleDoctorSpecialtyUpdate as handleDoctorSpecialtyUpdateWithProvider,
+  handlePairChange as handlePairChangeWithProvider,
   handleDoctorTreatmentAssignment as handleDoctorTreatmentAssignmentWithProvider,
   handleDoctorUpdate as handleDoctorUpdateWithProvider,
   type ClinicProfileProviderFactory,
@@ -227,6 +228,9 @@ export function handleDoctorSpecialtyCreate(request: NextRequest, doctorId: stri
   return handleDoctorSpecialtyCreateWithProvider(request, doctorId, createDoctorProfileProvider)
 }
 
+export function handlePairChange(request: NextRequest) {
+  return handlePairChangeWithProvider(request, createDoctorProfileProvider)
+}
 export function handleDoctorTreatmentAssignment(request: NextRequest, doctorId: string) {
   return handleDoctorTreatmentAssignmentWithProvider(request, doctorId, createDoctorProfileProvider)
 }

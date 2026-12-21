@@ -1,3 +1,4 @@
+import type { ChangePair } from "./doctor-treatment-contract"
 import type {
   DoctorProfile,
   DoctorProfileFields,
@@ -25,6 +26,7 @@ export class DoctorProfileCommandError extends Error {
 }
 
 export type DoctorProfileCommands = Readonly<{
+  changePair: ChangePair
   assignTreatments: (
     doctorId: string,
     assignments: readonly DoctorTreatmentInput[],

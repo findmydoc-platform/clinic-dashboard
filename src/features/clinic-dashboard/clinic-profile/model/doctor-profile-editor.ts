@@ -112,9 +112,8 @@ function valuesEqual(left: readonly string[], right: readonly string[]) {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
-function profileMatchesDraft(doctor: DoctorProfile, fields: DoctorProfileFields, active: boolean) {
+function profileMatchesDraft(doctor: DoctorProfile, fields: DoctorProfileFields) {
   return (
-    doctor.active === active &&
     (doctor.biography ?? "") === (fields.biography ?? "") &&
     doctor.experienceYears === fields.experienceYears &&
     doctor.firstName === fields.firstName &&
@@ -226,7 +225,7 @@ export async function saveDoctorProfileDraft(
   draft: DoctorProfileDraft,
   initialDoctor?: DoctorProfile,
 ): Promise<DoctorProfileSaveResult> {
-  if (getDoctorProfileDraftError(draft, initialDoctor)) {
+  if ((initialDoctor?.active && !draft.active) || getDoctorProfileDraftError(draft, initialDoctor)) {
     return { draft, failedSteps: [{ kind: "validation" }], status: "failed" }
   }
   if (draft.creationStatus === "unknown") {
@@ -285,16 +284,12 @@ export async function saveDoctorProfileDraft(
     }>
   > = []
 
-  const shouldDeferActivation = nextDraft.activationPending && draft.active
-  const targetActive = shouldDeferActivation ? false : draft.active
-
-  if (draft.doctorId && !profileMatchesDraft(doctor, fields, targetActive)) {
+  if (draft.doctorId && !profileMatchesDraft(doctor, fields)) {
     operations.push({
       failure: { kind: "profile" },
       request: commands
         .updateDoctor(doctorId, {
           ...fields,
-          active: targetActive,
           biography: fields.biography ?? null,
           experienceYears: fields.experienceYears ?? null,
           title: fields.title ?? null,

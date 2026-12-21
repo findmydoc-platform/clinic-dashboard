@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  handlePairChange,
   handleDoctorCreate,
   handleDoctorImageReplace,
   handleDoctorImageRead,
@@ -13,6 +14,7 @@ import { createCsrfToken } from "@/lib/security/csrf"
 import { CLINIC_DASHBOARD_CSRF_HEADER } from "@/lib/security/csrf-contract"
 
 const providerMocks = vi.hoisted(() => ({
+  changePair: vi.fn(),
   assignTreatments: vi.fn(),
   createDoctor: vi.fn(),
   createSpecialty: vi.fn(),
@@ -95,6 +97,28 @@ function expectPrivate(response: Response) {
 }
 
 describe("Doctor profile mutations", () => {
+  it("protects the pair command and forwards only the confirmed change for the selected clinic", async () => {
+    const path = "/api/dashboard/clinics/controlled-clinic/doctor-treatments/change"
+    const body = { change: { kind: "deactivateDoctor", doctorId: "11" }, confirmation: "a".repeat(64) }
+    const denied = jsonRequest(path, body)
+    denied.headers.delete(CLINIC_DASHBOARD_CSRF_HEADER)
+    expect((await handlePairChange(denied, createProvider)).status).toBe(403)
+    expect(
+      (await handlePairChange(jsonRequest(path.replace("controlled-clinic", "other"), body), createProvider))
+        .status,
+    ).toBe(403)
+    expect(
+      (await handlePairChange(jsonRequest(path, { ...body, affected: [] }), createProvider)).status,
+    ).toBe(400)
+    expect(providerMocks.changePair).not.toHaveBeenCalled()
+    const refusal = { code: "PAIR_CONFIRMATION_STALE", preview: { revision: "b".repeat(64), affected: [] } }
+    providerMocks.changePair.mockResolvedValue({ ok: true, value: refusal })
+    const response = await handlePairChange(jsonRequest(path, body), createProvider)
+    expectPrivate(response)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual(refusal)
+    expect(providerMocks.changePair).toHaveBeenCalledWith(body)
+  })
   it("serves exact doctor image bytes through a versioned private scoped read", async () => {
     providerMocks.loadImage.mockResolvedValue({
       ok: true,

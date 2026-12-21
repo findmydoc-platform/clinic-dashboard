@@ -1,5 +1,6 @@
 import "server-only"
 
+import type { PairRequest, PairResult } from "../model/doctor-treatment-contract"
 import type {
   DoctorDirectoryReadySnapshot,
   DoctorProfile,
@@ -35,6 +36,9 @@ export type DoctorProfileImageUpload = Readonly<{
 }>
 
 export type DoctorProfileProvider = Readonly<{
+  changePair: (
+    input: PairRequest,
+  ) => Promise<DoctorProfileProviderResult<PairResult, DoctorProfileChangeError>>
   assignTreatments: (
     doctorId: string,
     assignments: readonly DoctorTreatmentInput[],

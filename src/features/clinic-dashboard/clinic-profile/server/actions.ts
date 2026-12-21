@@ -20,7 +20,7 @@ import {
   doctorTitleValues,
 } from "../model/doctor-profile"
 import type { DoctorProfileChangeError, DoctorProfileProviderFactory } from "./doctor-profile-provider"
-import { doctorTreatmentRequest } from "../model/doctor-treatment-contract"
+import { doctorTreatmentRequest, pairRequest } from "../model/doctor-treatment-contract"
 
 const doctorIdSchema = z
   .string()
@@ -211,6 +211,27 @@ export async function handleDoctorUpdate(
     return authorization.applyToResponse(response)
   } catch {
     return authorization.applyToResponse(privateJson({ code: "DOCTOR_SERVICE_UNAVAILABLE" }, 503))
+  }
+}
+
+export async function handlePairChange(request: NextRequest, createProvider: DoctorProfileProviderFactory) {
+  if (!validateMutationRequest(request)) return privateJson({ code: "REQUEST_REJECTED" }, 403)
+  const input = pairRequest.safeParse(await readJson(request))
+  if (!input.success || request.nextUrl.searchParams.size) return privateJson({ code: "INVALID_INPUT" }, 400)
+  const authorization = await resolveClinicDashboardRouteAccess(request, "clinic-treatments:edit")
+  if (authorization.status !== "approved")
+    return authorization.applyToResponse(accessErrorResponse(authorization.status))
+  try {
+    const result = await createProvider(authorization.accessToken, authorization.clinicId).changePair(
+      input.data,
+    )
+    return authorization.applyToResponse(
+      result.ok
+        ? privateJson(result.value, "code" in result.value ? 409 : 200)
+        : providerErrorResponse(result.error),
+    )
+  } catch {
+    return authorization.applyToResponse(providerErrorResponse("temporarily-unavailable"))
   }
 }
 

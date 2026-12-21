@@ -49,6 +49,7 @@ export type ClinicProfileProps = Readonly<{
   onGallerySaved?: (snapshot: ClinicGallerySnapshot) => void
   onNavigationRequestChange?: (request: EditorDepartureRequest | null) => void
   onGalleryNavigationRequestChange?: (request?: (continuation: () => void) => void) => void
+  onPairApplied?: () => void
   onDoctorsChange?: (doctors: readonly DoctorProfile[]) => void
   onSourceProfileChanged?: (snapshot: ClinicProfileSnapshot) => void
   onTreatmentMissing?: () => void
@@ -77,6 +78,7 @@ export function ClinicProfile({
   onGallerySaved,
   onGalleryNavigationRequestChange,
   onNavigationRequestChange,
+  onPairApplied,
   onDoctorsChange,
   onSourceProfileChanged,
   onTreatmentMissing,
@@ -334,6 +336,7 @@ export function ClinicProfile({
   const screenActions: ClinicProfileScreenActions = {
     onAddressEdit: () => sourceActions.setDialog("address"),
     onDescriptionChange: sourceActions.changeDescription,
+    onPairApplied,
     onDoctorsChange: (doctors) => onDoctorsChange?.(doctors),
     onFocusHandled,
     onGalleryOpen: galleryController.actions.openGallery,
@@ -447,6 +450,8 @@ export function ClinicProfile({
         <TreatmentDialog
           onNavigationRequestChange={setDialogNavigation}
           availableTreatments={treatments.availableTreatments}
+          onPairApplied={onPairApplied}
+          onChangePair={doctorCommands.changePair}
           initialTreatment={treatments.selectedOffering}
           assignedDoctors={
             treatments.selectedOffering

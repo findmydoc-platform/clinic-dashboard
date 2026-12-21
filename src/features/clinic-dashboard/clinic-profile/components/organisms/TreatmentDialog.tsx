@@ -2,6 +2,9 @@
 
 import { useCallback, useRef, useState, type ReactNode } from "react"
 import type { EditorDepartureRequest } from "@/lib/editor-departure"
+import { usePairChange } from "../../hooks/usePairChange"
+import type { ChangePair } from "../../model/doctor-treatment-contract"
+import { PairChangeReview } from "../molecules/PairChangeReview"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -37,6 +40,8 @@ type TreatmentDialogProps = Readonly<{
   message?: string
   navigationNotice?: string
   onNavigationRequestChange?: (request: EditorDepartureRequest | null) => void
+  onPairApplied?: () => void
+  onChangePair?: ChangePair
   onOpenChange: (open: boolean) => void
   onSave: (input: ClinicTreatmentFormInput) => Promise<boolean>
   onTreatmentMissing?: () => void
@@ -48,22 +53,27 @@ export function TreatmentDialog({
   availableTreatments,
   contextNavigation,
   initialTreatment,
-  isBusy,
+  isBusy: saving,
   isReadOnly,
   message,
   navigationNotice,
   onNavigationRequestChange,
+  onPairApplied,
+  onChangePair,
   onOpenChange,
   onSave,
   onTreatmentMissing,
   open,
 }: TreatmentDialogProps) {
+  const pair = usePairChange(onChangePair)
+  const isBusy = saving || pair.isBusy
   const pendingNavigation = useRef<{ continuation: () => void; onCancel?: () => void } | null>(null)
   const [leaving, setLeaving] = useState(false)
   const [busyNotice, setBusyNotice] = useState("")
   const [treatmentId, setTreatmentId] = useState(initialTreatment?.treatment.id ?? "")
   const [price, setPrice] = useState(initialTreatment ? String(initialTreatment.price) : "")
   const [priceTouched, setPriceTouched] = useState(false)
+  const activationControl = useRef<HTMLInputElement>(null)
   const [active, setActive] = useState(initialTreatment?.active ?? false)
   const initialDetails = offerDetailsDraft(initialTreatment?.offerDetails)
   const [details, setDetails] = useState(initialDetails)
@@ -87,7 +97,10 @@ export function TreatmentDialog({
           ? "Enter a non-negative EUR price with at most two decimal places."
           : undefined
   const missingAssignment = active && !initialTreatment?.active && assignedDoctors?.length === 0
+  const deactivating = initialTreatment?.active && !active
+  const hasCombinedDeactivation = deactivating && (detailsChanged || price !== String(initialTreatment.price))
   const canSave = Boolean(
+    !hasCombinedDeactivation &&
     !missingAssignment &&
     treatmentId &&
     price.trim() &&
@@ -99,6 +112,25 @@ export function TreatmentDialog({
 
   const save = async (afterSave: () => void) => {
     if (!canSave || !parsedDetails.success) return
+    if (deactivating) {
+      await pair.submit({
+        change: {
+          kind: "deactivateOffer",
+          offeringId: initialTreatment.id,
+          expectedRevision: initialTreatment.revision,
+        },
+        description: `Deactivate ${initialTreatment.treatment.name}?`,
+        onApplied: () => {
+          afterSave()
+          onPairApplied?.()
+        },
+        onCancel: () => {
+          setActive(true)
+          cancelDeparture()
+        },
+      })
+      return
+    }
     const saved = await onSave({
       active,
       ...(detailsChanged ? { offerDetails: parsedDetails.data } : {}),
@@ -185,7 +217,11 @@ export function TreatmentDialog({
         }
         footer={
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            {isCreating && onTreatmentMissing ? (
+            {hasCombinedDeactivation ? (
+              <p role="alert" className="text-sm">
+                Select Publicly active again and save your edits before deactivating this offer.
+              </p>
+            ) : isCreating && onTreatmentMissing ? (
               <Button
                 className="justify-start px-0 text-[var(--primary)] enabled:hover:bg-transparent enabled:hover:text-[var(--primary-hover)]"
                 onClick={openSupport}
@@ -335,9 +371,10 @@ export function TreatmentDialog({
                 <input
                   aria-invalid={missingAssignment}
                   aria-describedby="offer-activation-hint"
+                  ref={activationControl}
                   checked={active}
                   className="size-5 accent-[var(--primary)]"
-                  disabled={isReadOnly || isBusy}
+                  disabled={isReadOnly || isBusy || Boolean(initialTreatment.active && !onChangePair)}
                   onChange={(event) => setActive(event.currentTarget.checked)}
                   type="checkbox"
                 />
@@ -422,9 +459,14 @@ export function TreatmentDialog({
             {message}
           </p>
         ) : (
-          <p>Keep editing, save for the original clinic, or discard these changes.</p>
+          <p>
+            {hasCombinedDeactivation
+              ? "Keep editing and save the offer before deactivating it."
+              : "Keep editing, save for the original clinic, or discard these changes."}
+          </p>
         )}
       </Modal>
+      {pair.dialog ? <PairChangeReview {...pair.dialog} trigger={activationControl} /> : null}
     </>
   )
 }

@@ -62,6 +62,7 @@ export type ClinicProfileScreenModel = Readonly<{
 export type ClinicProfileScreenActions = Readonly<{
   onAddressEdit: () => void
   onDescriptionChange: (description: string) => void
+  onPairApplied?: () => void
   onDoctorsChange: (doctors: readonly DoctorDirectorySnapshot["doctors"][number][]) => void
   onFocusHandled: () => void
   onGalleryOpen: () => void
@@ -326,6 +327,7 @@ export function ClinicProfileScreen({
             contextNavigation={doctorContextNavigation}
             canManage={canManageDoctors}
             commands={model.doctorCommands}
+            onPairApplied={actions.onPairApplied}
             onDoctorsChange={actions.onDoctorsChange}
             navigationNotice={navigationNotice}
             onEditorPresenceChange={onDoctorEditorPresenceChange}

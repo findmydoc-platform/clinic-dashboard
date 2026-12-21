@@ -14,7 +14,7 @@ import {
   type DoctorTreatmentAssignment,
   type MedicalSpecialtyOption,
 } from "../model/doctor-profile"
-import { doctorTreatmentSnapshot } from "../model/doctor-treatment-contract"
+import { doctorTreatmentSnapshot, pairApplied, pairRefusal } from "../model/doctor-treatment-contract"
 import type {
   DoctorProfileChangeError,
   DoctorProfileProvider,
@@ -525,6 +525,35 @@ export function createPayloadDoctorProfileProvider(
   }
 
   return {
+    async changePair(input) {
+      const init = mutationInit(accessToken, "POST", input)
+      const endpoint = endpointFor(
+        `/api/clinic-dashboard/clinics/${encodeURIComponent(clinicId)}/doctor-treatments/change`,
+      )
+      try {
+        const response = await fetcher(endpoint, {
+          ...init,
+          headers: {
+            ...init.headers,
+            "X-Findmydoc-Clinic-Scope-Contract": "clinic-scope-v1",
+            "X-Findmydoc-Clinic-Pairs-Contract": "clinic-pairs-v1",
+          },
+        })
+        if (response.status === 409) {
+          const refusal = z.object({ error: pairRefusal }).safeParse(await response.json().catch(() => null))
+          return refusal.success
+            ? { ok: true, value: refusal.data.error }
+            : { ok: false, error: "invalid-data" }
+        }
+        if (!response.ok) return { ok: false, error: changeErrorForStatus(response.status) }
+        const parsed = pairApplied.safeParse(await response.json().catch(() => null))
+        if (response.status !== 200 || !parsed.success || parsed.data.clinicId !== clinicId)
+          return { ok: false, error: "invalid-data" }
+        return { ok: true, value: parsed.data }
+      } catch {
+        return { ok: false, error: "temporarily-unavailable" }
+      }
+    },
     async assignTreatments(doctorId, assignments) {
       const result = await treatmentSnapshot(mutationInit(accessToken, "POST", { doctorId, assignments }))
       if (!result.ok) return result

@@ -113,7 +113,7 @@ test("saves a clinic offer with a zero estimate, ordered details and independent
   expect(errors).toEqual([])
 })
 
-test("edits, deactivates and assigns treatments in the original selected clinic through a guarded native modal switch", async ({
+test("edits and assigns treatments in the original selected clinic through a guarded native modal switch", async ({
   page,
 }) => {
   const errors: string[] = []
@@ -128,7 +128,8 @@ test("edits, deactivates and assigns treatments in the original selected clinic 
   await expect(editor.getByRole("button", { name: "Save changes", exact: true })).toBeVisible()
   await screenshot(page, "232-treatment-320-short-light")
   await page.setViewportSize({ width: 390, height: 844 })
-  await price.fill("310")
+  const savedPrice = Number(await price.inputValue()) === 310 ? 312 : 310
+  await price.fill(String(savedPrice))
   await price.press("Tab")
   await screenshot(page, "232-treatment-keyboard-light")
   await editor.getByRole("combobox", { name: "Active clinic while editing treatments" }).focus()
@@ -139,10 +140,13 @@ test("edits, deactivates and assigns treatments in the original selected clinic 
   await expect(leave).toBeVisible()
   await screenshot(page, "232-treatment-departure-light")
   await leave.getByRole("button", { name: "Keep editing", exact: true }).click()
-  await expect(price).toHaveValue("310")
+  await expect(price).toHaveValue(String(savedPrice))
   await expect(editor.getByRole("combobox", { name: "Active clinic while editing treatments" })).toBeFocused()
   await expect(page).toHaveURL(/\/clinics\/controlled-clinic/)
   await editor.getByRole("checkbox", { name: "Publicly active", exact: true }).uncheck()
+  await expect(editor.getByRole("button", { name: "Save changes" })).toBeDisabled()
+  await expect(editor.getByRole("alert")).toContainText("save your edits")
+  await editor.getByRole("checkbox", { name: "Publicly active", exact: true }).check()
   await editor
     .getByRole("combobox", { name: "Active clinic while editing treatments" })
     .selectOption("controlled-second-clinic")
@@ -154,7 +158,7 @@ test("edits, deactivates and assigns treatments in the original selected clinic 
   const storedOriginal = await (
     await page.request.get("/api/dashboard/clinics/controlled-clinic/clinic-treatments")
   ).json()
-  expect(storedOriginal.offerings[0]).toMatchObject({ price: 310, active: false })
+  expect(storedOriginal.offerings[0]).toMatchObject({ price: savedPrice, active: true })
   await expect(
     page.getByRole("button", { name: "Edit Available controlled treatment", exact: true }),
   ).toBeVisible()
@@ -168,8 +172,13 @@ test("edits, deactivates and assigns treatments in the original selected clinic 
   await create.getByRole("button", { name: "Add treatment", exact: true }).click()
   await expect(create).toBeHidden()
   await switchClinic(page, "Controlled Clinic")
-  await expect(page.getByText("€310.00", { exact: true })).toBeVisible()
-  await expect(page.getByText("Inactive", { exact: true })).toBeVisible()
+  await expect(page.getByText(`€${savedPrice}.00`, { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole("button", { name: "Edit Controlled treatment", exact: true })
+      .locator("..")
+      .getByText("Active", { exact: true }),
+  ).toBeVisible()
   await page.getByRole("button", { name: /Open account menu/ }).click()
   await page.getByRole("menuitemcheckbox", { name: "Dark mode" }).click()
   await page.keyboard.press("Escape")
@@ -178,7 +187,7 @@ test("edits, deactivates and assigns treatments in the original selected clinic 
   await page
     .getByRole("dialog", { name: "Edit treatment" })
     .getByRole("spinbutton", { name: "Price (EUR)" })
-    .fill("311")
+    .fill(String(savedPrice + 1))
   await page.keyboard.press("Escape")
   await expect(page.getByRole("alertdialog", { name: "Leave treatment editing?" })).toBeVisible()
   await screenshot(page, "232-treatment-departure-dark")
@@ -190,7 +199,7 @@ test("edits, deactivates and assigns treatments in the original selected clinic 
   const b = await (
     await page.request.get("/api/dashboard/clinics/controlled-second-clinic/clinic-treatments")
   ).json()
-  expect(a.offerings[0]).toMatchObject({ price: 310, active: false })
+  expect(a.offerings[0]).toMatchObject({ price: savedPrice, active: true })
   expect(b.offerings).toHaveLength(2)
   expect(b.offerings.find((item: { price: number }) => item.price === 600)).toMatchObject({ active: false })
   expect((await page.request.get("/api/dashboard/clinics/foreign-clinic/clinic-treatments")).status()).toBe(
