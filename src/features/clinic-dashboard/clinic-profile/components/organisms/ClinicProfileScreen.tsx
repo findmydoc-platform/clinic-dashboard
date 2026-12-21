@@ -68,6 +68,7 @@ export type ClinicProfileScreenActions = Readonly<{
   onLanguagesChange: (languages: ClinicProfileDraftInput["supportedLanguages"]) => void
   onNameChange: (name: string) => void
   onOpeningHoursEdit: () => void
+  onVisitEdit: () => void
   onProfileCancel: () => void
   onProfileEdit: () => void
   onProfileReview: () => void
@@ -220,8 +221,13 @@ export function ClinicProfileScreen({
     ) : null
   ) : null
 
+  const showSaveBar = model.source.mode === "edit" && model.source.isDirty
   return (
-    <div ref={focusProfileTarget} aria-busy={sourceBusy} className="space-y-6 pb-6">
+    <div
+      ref={focusProfileTarget}
+      aria-busy={sourceBusy}
+      className={showSaveBar ? "space-y-6 pb-24 sm:pb-16" : "space-y-6 pb-6"}
+    >
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-1 text-sm text-[var(--foreground)]">
@@ -229,7 +235,7 @@ export function ClinicProfileScreen({
           </p>
           <PageHeading>Clinic profile</PageHeading>
         </div>
-        {sourceActions && !(model.source.mode === "edit" && model.source.isDirty) ? (
+        {sourceActions && !showSaveBar ? (
           <div aria-label="Profile page actions" className="flex flex-wrap items-center gap-2" role="group">
             {sourceActions}
           </div>
@@ -339,12 +345,14 @@ export function ClinicProfileScreen({
             isEditing={model.source.mode === "edit"}
             onAddressEdit={actions.onAddressEdit}
             onOpeningHoursEdit={actions.onOpeningHoursEdit}
+            onVisitEdit={actions.onVisitEdit}
             openingHours={model.source.displayFields.openingHours}
+            visitInformation={model.source.displayFields.visitInformation}
           />
         ) : null}
       </div>
 
-      {model.source.mode === "edit" && model.source.isDirty ? (
+      {showSaveBar ? (
         <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--background)_96%,transparent)] px-4 py-3 shadow-2xl backdrop-blur md:left-64">
           <div className="mx-auto flex max-w-[100rem] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm font-bold text-[var(--secondary)]">Unsaved changes</span>

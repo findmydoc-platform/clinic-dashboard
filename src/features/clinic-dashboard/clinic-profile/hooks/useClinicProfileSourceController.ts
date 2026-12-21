@@ -26,7 +26,7 @@ import {
 } from "../model/clinic-profile-source-commands"
 
 export type ClinicProfileSourceEditorMode = "conflict" | "edit" | "review" | "view"
-export type ClinicProfileSourceDialog = "address" | "hours" | null
+export type ClinicProfileSourceDialog = "address" | "hours" | "visit" | null
 export type ClinicProfileSourceConfirmation = "discard" | "leave" | "reload" | null
 
 type UseClinicProfileSourceControllerOptions = Readonly<{
@@ -231,6 +231,11 @@ export function useClinicProfileSourceController({
   const saveOpeningHours = useCallback(
     (openingHours: ClinicProfileOpeningHours | undefined) =>
       updateDraft((current) => ({ ...current, openingHours })),
+    [updateDraft],
+  )
+  const saveVisitInformation = useCallback(
+    (visitInformation: ClinicProfileDraftInput["visitInformation"]) =>
+      updateDraft((current) => ({ ...current, visitInformation })),
     [updateDraft],
   )
 
@@ -765,6 +770,7 @@ export function useClinicProfileSourceController({
       saveAddress,
       saveDraft,
       saveOpeningHours,
+      saveVisitInformation,
       setConfirmation,
       setDialog,
       setMode,

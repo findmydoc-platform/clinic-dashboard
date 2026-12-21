@@ -1,3 +1,4 @@
+import { facilityDetails, normalizeVisitInformation } from "./visit-information"
 import {
   clinicProfileWeekdayValues,
   createClinicProfileDraftInput,
@@ -38,6 +39,7 @@ export type ClinicProfileEditableField =
   | "name"
   | "descriptionText"
   | "supportedLanguages"
+  | `visitInformation.facilities.${keyof ReturnType<typeof facilityDetails>}`
   | "address.street"
   | "address.houseNumber"
   | "address.cityId"
@@ -61,7 +63,7 @@ export type ClinicProfileChange =
       field: ClinicProfileEditableField
       kind: "structured"
       label: string
-      section: "address" | "hours" | "profile"
+      section: "address" | "hours" | "profile" | "visit"
     }>
 
 export type ClinicProfileChangeSet = Readonly<{
@@ -85,6 +87,7 @@ function normalizeDraft(input: ClinicProfileDraftInput) {
         )
       : undefined,
     supportedLanguages: [...input.supportedLanguages].sort(),
+    visitInformation: normalizeVisitInformation(input.visitInformation),
   }
 }
 
@@ -196,6 +199,7 @@ export function resolveClinicProfileDraftInput(
     name: input.name,
     openingHours: input.openingHours,
     supportedLanguages: input.supportedLanguages,
+    visitInformation: input.visitInformation,
   }
 }
 
@@ -285,6 +289,24 @@ export function createClinicProfileChangeSet(snapshot: ClinicProfileSnapshot): C
       kind: "structured",
       label: clinicProfileWeekdayLabels[weekday],
       section: "hours",
+    })
+  }
+
+  const beforeFacilities = facilityDetails(published.visitInformation)
+  const afterFacilities = facilityDetails(current.visitInformation)
+  for (const [field, label] of [
+    ["attributes", "Facilities"],
+    ["accessibility", "Accessibility"],
+    ["inpatientBeds", "Inpatient beds"],
+  ] as const) {
+    if (beforeFacilities[field] === afterFacilities[field]) continue
+    changes.push({
+      after: afterFacilities[field],
+      before: beforeFacilities[field],
+      field: `visitInformation.facilities.${field}`,
+      kind: "structured",
+      label,
+      section: "visit",
     })
   }
 

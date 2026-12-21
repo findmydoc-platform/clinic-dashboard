@@ -8,6 +8,7 @@ import { AlertDialog } from "@/components/ui/alert-dialog"
 import { AddressDialog } from "./components/molecules/AddressDialog"
 import { ClinicGalleryManagerDialog } from "./components/organisms/ClinicGalleryManagerDialog"
 import { OpeningHoursDialog } from "./components/molecules/OpeningHoursDialog"
+import { VisitInformationDialog } from "./components/molecules/VisitInformationDialog"
 import {
   ClinicProfileScreen,
   type ClinicProfileScreenActions,
@@ -339,6 +340,7 @@ export function ClinicProfile({
     onLanguagesChange: sourceActions.changeLanguages,
     onNameChange: sourceActions.changeName,
     onOpeningHoursEdit: () => sourceActions.setDialog("hours"),
+    onVisitEdit: () => sourceActions.setDialog("visit"),
     onProfileCancel: sourceActions.requestCancel,
     onProfileEdit: sourceActions.startEditing,
     onProfileReview: sourceActions.requestReview,
@@ -422,6 +424,19 @@ export function ClinicProfile({
           }}
           onSave={sourceActions.saveOpeningHours}
           open
+        />
+      ) : null}
+      {sourceModel.dialog === "visit" && sourceModel.workingDraft ? (
+        <VisitInformationDialog
+          navigationNotice={navigationNotice}
+          onNavigationRequestChange={setDialogNavigation}
+          onOpenChange={(open) => {
+            if (!open) setNavigationNotice("")
+            sourceActions.setDialog(open ? "visit" : null)
+          }}
+          onSave={sourceActions.saveVisitInformation}
+          open
+          visitInformation={sourceModel.workingDraft.visitInformation}
         />
       ) : null}
 

@@ -27,6 +27,7 @@ const sectionLabels = {
   address: "Address",
   hours: "Opening hours",
   profile: "Profile basics",
+  visit: "Facilities & patient services",
 } as const
 
 function StructuredDiff({ change }: Readonly<{ change: ClinicProfileChange }>) {
@@ -57,7 +58,7 @@ export function PublishReviewDialog({
   statusMessage,
 }: PublishReviewDialogProps) {
   const hasErrors = Object.keys(errors).length > 0
-  const sections = (["profile", "address", "hours"] as const)
+  const sections = (["profile", "address", "hours", "visit"] as const)
     .map((section) => ({
       changes: changeSet.changes.filter((change) => change.section === section),
       id: section,

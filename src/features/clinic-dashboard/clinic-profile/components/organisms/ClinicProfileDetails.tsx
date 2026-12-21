@@ -1,6 +1,7 @@
 import { Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { facilityDetails, type ClinicVisitInformation } from "../../model/visit-information"
 import {
   clinicProfileWeekdayLabels,
   formatClinicProfileOpeningHoursDay,
@@ -18,7 +19,9 @@ type ClinicProfileDetailsProps = Readonly<{
   isEditing: boolean
   onAddressEdit: () => void
   onOpeningHoursEdit: () => void
+  onVisitEdit: () => void
   openingHours?: ClinicProfileOpeningHours
+  visitInformation?: ClinicVisitInformation
 }>
 
 function hasError(errors: ClinicProfileValidationErrors, prefix: "address." | "openingHours.") {
@@ -31,8 +34,18 @@ export function ClinicProfileDetails({
   isEditing,
   onAddressEdit,
   onOpeningHoursEdit,
+  onVisitEdit,
   openingHours,
+  visitInformation,
 }: ClinicProfileDetailsProps) {
+  const { attributes, accessibility, inpatientBeds } = facilityDetails(visitInformation)
+  const summary = [
+    attributes,
+    accessibility,
+    inpatientBeds && `${inpatientBeds} inpatient ${inpatientBeds === "1" ? "bed" : "beds"}`,
+  ]
+    .filter(Boolean)
+    .join(", ")
   return (
     <aside aria-label="Clinic profile details" className="min-w-0 space-y-6">
       <Card className="p-5">
@@ -97,6 +110,28 @@ export function ClinicProfileDetails({
           <p className="mt-5 text-sm text-[var(--foreground)]">Not configured</p>
         )}
         <p className="mt-4 text-xs text-[var(--foreground)]">Local Türkiye time</p>
+      </Card>
+      <Card className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-xl font-bold text-[var(--secondary)]">Facilities &amp; patient services</h2>
+          {isEditing ? (
+            <Button
+              aria-label="Edit facilities & patient services"
+              className="min-h-11 shrink-0"
+              onClick={onVisitEdit}
+              size="small"
+              variant="ghost"
+            >
+              <Pencil aria-hidden="true" className="size-4" /> Edit
+            </Button>
+          ) : null}
+        </div>
+        <dl className="mt-4 divide-y divide-[var(--border)] text-sm">
+          <div className="py-3 first:pt-0 last:pb-0">
+            <dt className="font-bold text-[var(--secondary)]">Facilities &amp; access</dt>
+            <dd className="mt-1 text-[var(--foreground)]">{summary || "Not provided"}</dd>
+          </div>
+        </dl>
       </Card>
     </aside>
   )

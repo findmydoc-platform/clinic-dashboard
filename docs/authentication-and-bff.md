@@ -613,6 +613,10 @@ A clinic switch preserves the reviews section, remounts clinic-owned state and c
 
 Profile snapshot, draft create/save/discard and publication use `/api/dashboard/clinics/:clinicId/profile` and its draft/publish children. The BFF repeats current target access and operation capability checks and binds its private provider to that authorized target. Browser and source providers retain this target for pending actions and reconciliation reads. Payload requests include one literal `clinic-scope-v1` header. Editable bodies cannot choose clinic, country, coordinates or unrelated controlled fields. Türkiye city options come from the authorized profile snapshot.
 
+The profile provider also sends `X-Findmydoc-Clinic-Profile-Contract: clinic-profile-v2` on all five requests. The Website provider must support this contract before deploying the Dashboard. Older snapshots can omit `visitInformation`. The BFF checks the same controlled choices, unique lists and nonnegative integer bed count on reads and writes. Omitting the group preserves existing data. An explicit empty object clears it.
+
+The **Facilities & patient services** card follows **Opening hours**. In edit mode, staff can select guest Wi-Fi, private rooms, companion access and individual accessibility features independently. A blank bed count means unknown. Zero is a reported count. **Apply changes** updates only the working draft. **Save draft** keeps the changes private. **Review & publish** compares facilities, accessibility and beds with the published profile. Only successful publication changes the public profile. These optional details do not change the completion score.
+
 Controlled profile state is separate per clinic. The profile controller drops responses after its editor unmounts and does not issue a second save after a late create. Source 401/403 invokes the Workspace recovery callback before command rejection. The shared departure guard can retain the actual private draft, saved baseline and unresolved publication attempt before the editor disappears. Failed saves block departure; only explicit discard releases protected work.
 
 ## Doctor profiles in the selected clinic
