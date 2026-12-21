@@ -321,6 +321,19 @@ export function ClinicProfileScreen({
             onEditorPresenceChange={onDoctorEditorPresenceChange}
             onNavigationRequestChange={onDoctorNavigationRequestChange}
             snapshot={model.doctorDirectory}
+            treatmentOptions={
+              !isClinicProfileManagementVisible(model.treatmentManagement)
+                ? undefined
+                : model.doctorDirectory.status === "ready" &&
+                    model.doctorDirectory.treatmentAssignmentStatus === "ready" &&
+                    model.treatmentSnapshot.status === "ready"
+                  ? {
+                      status: "ready",
+                      canAssign: canManageTreatments,
+                      offerings: model.treatmentSnapshot.offerings,
+                    }
+                  : { status: "temporarily-unavailable" }
+            }
           />
           {isClinicProfileManagementVisible(model.treatmentManagement) ? (
             <ClinicProfileTreatments

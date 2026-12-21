@@ -82,6 +82,40 @@ describe("Doctor profile Payload adapter", () => {
     expect(headers.get("x-vercel-protection-bypass")).toBe("synthetic-target-bypass")
   })
 
+  it("hydrates assigned offers for this clinic and preserves the doctor directory on an unsupported or mismatched response", async () => {
+    const link = { id: "link-1", offeringId: "offer-1", specializationLevel: "specialist" }
+    const snapshot = { clinicId: "clinic-1", assignments: [{ ...link, doctorId: upstreamDoctor.id }] }
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(snapshot))
+      .mockResolvedValueOnce(jsonResponse({ ...snapshot, clinicId: "clinic-2" }))
+      .mockResolvedValueOnce(jsonResponse({}, 404))
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const { pathname } = new URL(String(input))
+      if (pathname.endsWith("/doctors")) return jsonResponse({ docs: [upstreamDoctor] })
+      if (pathname.endsWith("/medical-specialties") || pathname.endsWith("/doctor-specialties"))
+        return jsonResponse({ docs: [] })
+      if (pathname === "/api/clinic-dashboard/clinics/clinic-1/doctor-treatments") return read(init)
+      throw new Error("Unexpected route")
+    })
+    const provider = createPayloadDoctorProfileProvider("access-token", "clinic-1", fetcher)
+    await provider.loadDirectory()
+    expect(read).not.toHaveBeenCalled()
+    await expect(provider.loadDirectory({ includeTreatments: true })).resolves.toMatchObject({
+      ok: true,
+      value: { doctors: [{ id: upstreamDoctor.id, treatments: [link] }], treatmentAssignmentStatus: "ready" },
+    })
+    expect(read.mock.calls[0]?.[0]).toMatchObject({ cache: "no-store", redirect: "error" })
+    for (const _ of ["wrong clinic", "unsupported route"]) {
+      const result = await provider.loadDirectory({ includeTreatments: true })
+      expect(result).toMatchObject({
+        ok: true,
+        value: { doctors: [{ id: upstreamDoctor.id }], treatmentAssignmentStatus: "temporarily-unavailable" },
+      })
+      if (result.ok) expect(result.value.doctors[0]?.treatments).toBeUndefined()
+    }
+  })
+
   it("loads only the authenticated clinic directory and existing specialty catalogue", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       const url = new URL(String(input))
@@ -157,6 +191,29 @@ describe("Doctor profile Payload adapter", () => {
         Authorization: "Bearer access-token",
       },
     })
+  })
+
+  it("assigns clinic offers to the chosen doctor and rejects a different clinic or doctor in the response", async () => {
+    const assignment = { offeringId: "16", specializationLevel: "specialist" } as const
+    const saved = { ...assignment, id: "39" }
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "12", assignments: [{ ...saved, doctorId: "22" }] }))
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "13", assignments: [{ ...saved, doctorId: "22" }] }))
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "12", assignments: [{ ...saved, doctorId: "25" }] }))
+    const provider = createPayloadDoctorProfileProvider("access-token", "12", fetcher)
+    await expect(provider.assignTreatments("22", [assignment])).resolves.toEqual({ ok: true, value: [saved] })
+    const [url, init] = fetcher.mock.calls[0]!
+    expect(new URL(String(url)).pathname).toBe("/api/clinic-dashboard/clinics/12/doctor-treatments")
+    expect(init).toMatchObject({ method: "POST", cache: "no-store", redirect: "error" })
+    expect(new Headers(init?.headers).get("X-Findmydoc-Clinic-Scope-Contract")).toBe("clinic-scope-v1")
+    expect(JSON.parse(String(init?.body))).toEqual({ doctorId: "22", assignments: [assignment] })
+    for (let index = 0; index < 2; index++) {
+      await expect(provider.assignTreatments("22", [assignment])).resolves.toEqual({
+        ok: false,
+        error: "invalid-data",
+      })
+    }
   })
 
   it("creates doctors inactive with the server-derived clinic identity", async () => {

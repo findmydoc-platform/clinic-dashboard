@@ -26,7 +26,7 @@ import type { ClinicProfileSnapshot } from "./model/clinic-profile-source"
 import type { ClinicProfileSourceCommands } from "./model/clinic-profile-source-commands"
 import type { ClinicTreatmentCommands } from "./model/clinic-treatment-commands"
 import type { ClinicTreatmentsSnapshot } from "./model/clinic-treatment"
-import type { DoctorDirectorySnapshot, DoctorProfile } from "./model/doctor-profile"
+import { assignedDoctors, type DoctorDirectorySnapshot, type DoctorProfile } from "./model/doctor-profile"
 import type { DoctorProfileCommands } from "./model/doctor-profile-commands"
 import {
   isClinicProfileManagementInteractive,
@@ -448,6 +448,11 @@ export function ClinicProfile({
           onNavigationRequestChange={setDialogNavigation}
           availableTreatments={treatments.availableTreatments}
           initialTreatment={treatments.selectedOffering}
+          assignedDoctors={
+            treatments.selectedOffering
+              ? assignedDoctors(doctorDirectory, treatments.selectedOffering.id)
+              : undefined
+          }
           isBusy={treatments.isBusy}
           isReadOnly={!isClinicProfileManagementInteractive(treatmentManagement)}
           message={treatments.dialogMessage}

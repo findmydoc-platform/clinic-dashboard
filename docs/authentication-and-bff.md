@@ -625,6 +625,21 @@ The doctor dialog receives an optional Workspace-owned clinic control. It uses t
 
 Website source checks apply to ordinary collection requests as well as these BFF requests. Doctor, specialty and media ownership is checked against the current principal, local or group assignment, participation and exact target. No hosted provider activation or Preview/Production qualification follows from controlled browser evidence.
 
+### Assigning treatment offers
+
+The doctor directory requests `GET /api/clinic-dashboard/clinics/:clinicId/doctor-treatments` from Website
+when the selected clinic grants `clinic-treatments:view`. The doctor dialog lists saved offers and the
+treatment dialog lists assigned doctors, including inactive records. If this endpoint is unavailable or
+returns another clinic's data, staff can still edit the doctor profile. The dialogs mark assignments as
+unavailable until the next successful read.
+
+Staff with `clinic-treatments:edit` can add offers and must choose a specialization level for each one.
+`POST /api/dashboard/clinics/:clinicId/doctors/:doctorId/treatments` accepts only `{ assignments }`. Each row
+contains `offeringId` and `specializationLevel`. The BFF checks the origin, CSRF token, session and selected
+clinic before forwarding the additions and the doctor ID from the path. Website handles the batch under
+`clinic-scope-v1` and returns the doctor's full set of assignments. Existing links and publication settings
+stay intact. A failed batch remains in the draft and delays pending activation until the save succeeds.
+
 ## Clinic support mail boundary
 
 Authenticated clinic staff submit subject (5–160 characters, one line) and message

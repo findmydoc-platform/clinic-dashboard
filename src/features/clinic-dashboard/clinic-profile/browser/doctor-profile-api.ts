@@ -9,6 +9,7 @@ import {
   doctorTitleValues,
 } from "../model/doctor-profile"
 import { DoctorProfileCommandError, type DoctorProfileCommands } from "../model/doctor-profile-commands"
+import { doctorTreatmentAssignments } from "../model/doctor-treatment-contract"
 
 const doctorSpecialtySchema = z.object({
   id: z.string(),
@@ -80,6 +81,15 @@ export function createDoctorProfileApiCommands(
 ): DoctorProfileCommands {
   const base = `/api/dashboard/clinics/${encodeURIComponent(clinicId)}/doctors`
   return {
+    async assignTreatments(doctorId, assignments) {
+      const saved = await submitJson(
+        `${base}/${encodeURIComponent(doctorId)}/treatments`,
+        "POST",
+        { assignments },
+        onAccessFailure,
+      )
+      return doctorTreatmentAssignments.parse(saved)
+    },
     async createDoctor(input) {
       const parsed = doctorProfileSchema.safeParse(await submitJson(base, "POST", input, onAccessFailure))
       if (!parsed.success) {

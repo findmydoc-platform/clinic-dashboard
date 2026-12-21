@@ -17,8 +17,10 @@ import {
   doctorTitleValues,
   type DoctorLanguage,
   type DoctorProfile,
+  type DoctorTreatmentOptions,
   type MedicalSpecialtyOption,
 } from "../../model/doctor-profile"
+import { DoctorTreatmentAssignments } from "../molecules/DoctorTreatmentAssignments"
 import {
   createDoctorProfileDraft,
   getDoctorProfileDraftErrors,
@@ -73,6 +75,7 @@ type DoctorProfileDialogProps = Readonly<{
   contextNavigation?: ReactNode
   initialDoctor?: DoctorProfile
   medicalSpecialties: readonly MedicalSpecialtyOption[]
+  treatmentOptions?: DoctorTreatmentOptions
   navigationNotice?: string
   onEditorPresenceChange?: (open: boolean) => void
   onNavigationRequestChange?: (request: DoctorEditorDepartureRequest | null) => void
@@ -158,6 +161,7 @@ function saveFailureMessage(
     if (failure.kind === "profile") return ["Profile details"]
     if (failure.kind === "image") return ["Profile photo"]
     if (failure.kind === "activation") return ["Profile activation"]
+    if (failure.kind === "treatments") return ["Treatment assignments"]
     if (failure.kind !== "specialty") return []
 
     const specialtyId = result.draft.specialties.find(
@@ -191,6 +195,7 @@ export function DoctorProfileDialog({
   contextNavigation,
   initialDoctor,
   medicalSpecialties,
+  treatmentOptions,
   navigationNotice,
   onOpenChange,
   onEditorPresenceChange,
@@ -338,6 +343,9 @@ export function DoctorProfileDialog({
         ? `doctor-specialty-level-${specialtyErrorTarget.clientId}`
         : `doctor-specialty-${specialtyErrorTarget.clientId}`
       : undefined
+    const invalidTreatment = draft.pendingTreatments.find(
+      ({ offeringId, specializationLevel }) => !offeringId || !specializationLevel,
+    )
     const candidates = [
       validationErrors.firstName ? "doctor-first-name" : undefined,
       validationErrors.lastName ? "doctor-last-name" : undefined,
@@ -347,6 +355,9 @@ export function DoctorProfileDialog({
       validationErrors.qualifications ? "doctor-qualifications" : undefined,
       validationErrors.languages ? "doctor-languages" : undefined,
       validationErrors.specialties ? specialtyControlId : undefined,
+      invalidTreatment
+        ? `doctor-treatment-${invalidTreatment.offeringId ? "level-" : ""}${invalidTreatment.clientId}`
+        : undefined,
     ].filter(Boolean)
     const firstInvalidField = candidates[0] ? status.ownerDocument.getElementById(candidates[0]) : undefined
     firstInvalidField?.focus({ preventScroll: false })
@@ -357,7 +368,7 @@ export function DoctorProfileDialog({
     if (Object.keys(validationErrors).length > 0) {
       pendingValidationFocus.current = true
       setValidationAttempts((attempts) => attempts + 1)
-      setStatusMessage("Review the highlighted fields.")
+      setStatusMessage("")
       return
     }
 
@@ -421,7 +432,9 @@ export function DoctorProfileDialog({
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p aria-live="polite" className="text-sm" ref={focusFirstInvalidField} role="status">
-              {statusMessage ||
+              {(showValidation && Object.keys(validationErrors).length
+                ? "Review the highlighted fields."
+                : statusMessage) ||
                 (creationNeedsReload
                   ? "Close this dialog and reload Doctors before trying to create this profile again."
                   : "")}
@@ -441,7 +454,7 @@ export function DoctorProfileDialog({
       initialFocusRef={initialFocusRef}
       onOpenChange={(nextOpen) => (nextOpen ? onOpenChange(true) : requestClose())}
       open={open}
-      panelClassName="max-w-[59rem]"
+      panelClassName="max-w-[59rem] grid-cols-1"
       title={persistedDoctor ? "Edit doctor" : "Add doctor"}
     >
       {navigationNotice ? (
@@ -451,7 +464,7 @@ export function DoctorProfileDialog({
       ) : null}
       <fieldset
         ref={attachDoctorEditor}
-        className="grid md:grid-cols-[minmax(17rem,0.34fr)_minmax(0,0.66fr)]"
+        className="grid min-w-0 grid-cols-1 md:grid-cols-[minmax(17rem,34%)_minmax(0,1fr)]"
         disabled={isSaving}
       >
         <legend ref={registerDoctorPresence} className="sr-only">
@@ -861,6 +874,15 @@ export function DoctorProfileDialog({
               Add specialty
             </Button>
           </div>
+          {treatmentOptions ? (
+            <DoctorTreatmentAssignments
+              options={treatmentOptions}
+              assigned={persistedDoctor?.treatments ?? []}
+              pending={draft.pendingTreatments}
+              onChange={(pendingTreatments) => updateDraft({ pendingTreatments })}
+              error={showValidation ? validationErrors.pendingTreatments : undefined}
+            />
+          ) : null}
         </section>
       </fieldset>
     </Modal>

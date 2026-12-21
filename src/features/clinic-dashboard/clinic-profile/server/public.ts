@@ -25,6 +25,7 @@ export {
   handleDoctorImageRead,
   handleDoctorSpecialtyCreate,
   handleDoctorSpecialtyUpdate,
+  handleDoctorTreatmentAssignment,
   handleDoctorUpdate,
 } from "./actions"
 export {

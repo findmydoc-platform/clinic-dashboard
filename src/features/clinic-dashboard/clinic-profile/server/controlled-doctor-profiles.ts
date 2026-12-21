@@ -6,6 +6,7 @@ import type {
   MedicalSpecialtyOption,
 } from "../model/doctor-profile"
 import type { DoctorProfileProvider } from "./doctor-profile-provider"
+import { createControlledClinicTreatmentProvider } from "./controlled-clinic-treatments"
 
 const controlledMedicalSpecialties = [
   { id: "specialty-cardiology", name: "Cardiology" },
@@ -47,18 +48,27 @@ type ClinicDoctorState = {
   specialtySequence: number
   imageSequence: number
 }
-const clinicStates = new Map<string, ClinicDoctorState>()
+const controlledGlobal = globalThis as typeof globalThis & {
+  __clinicDashboardDoctorsByClinic?: Map<string, ClinicDoctorState>
+}
+const clinicStates = (controlledGlobal.__clinicDashboardDoctorsByClinic ??= new Map<
+  string,
+  ClinicDoctorState
+>())
 
 function cloneSpecialty(specialty: DoctorSpecialtyAssignment): DoctorSpecialtyAssignment {
   return { ...specialty }
 }
 
-function cloneDoctor(doctor: DoctorProfile): DoctorProfile {
+function cloneDoctor(doctor: DoctorProfile, includeTreatments = false): DoctorProfile {
   return {
     ...doctor,
     languages: [...doctor.languages],
     qualifications: [...doctor.qualifications],
     specialties: doctor.specialties.map(cloneSpecialty),
+    treatments: includeTreatments
+      ? (doctor.treatments?.map((treatment) => ({ ...treatment })) ?? [])
+      : undefined,
   }
 }
 
@@ -93,6 +103,24 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
   }
   const current = state
   return {
+    async assignTreatments(doctorId, assignments) {
+      const result = await createControlledClinicTreatmentProvider(clinicId).loadTreatments()
+      if (!result.ok) return result
+      const doctor = current.doctors.find(({ id }) => id === doctorId)
+      const offeringIds = new Set(result.value.offerings.map(({ id }) => id))
+      if (!doctor || assignments.some(({ offeringId }) => !offeringIds.has(offeringId)))
+        return { ok: false, error: "not-found" }
+      const treatments = [...(doctor.treatments ?? [])]
+      for (const assignment of assignments) {
+        if (!treatments.some(({ offeringId }) => offeringId === assignment.offeringId)) {
+          treatments.push({ ...assignment, id: `${doctorId}-${assignment.offeringId}` })
+        }
+      }
+      current.doctors = current.doctors.map((candidate) =>
+        candidate.id === doctorId ? { ...candidate, treatments } : candidate,
+      )
+      return { ok: true, value: treatments }
+    },
     async loadImage() {
       return { ok: false, error: "not-found" }
     },
@@ -133,12 +161,15 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
       )
       return { ok: true, value: assignment }
     },
-    async loadDirectory() {
+    async loadDirectory(options) {
       return {
         ok: true,
         value: {
-          doctors: current.doctors.map(cloneDoctor).sort(sortDoctors),
+          doctors: current.doctors
+            .map((doctor) => cloneDoctor(doctor, options?.includeTreatments))
+            .sort(sortDoctors),
           medicalSpecialties: controlledMedicalSpecialties.map((specialty) => ({ ...specialty })),
+          ...(options?.includeTreatments ? { treatmentAssignmentStatus: "ready" as const } : {}),
           status: "ready",
         },
       }

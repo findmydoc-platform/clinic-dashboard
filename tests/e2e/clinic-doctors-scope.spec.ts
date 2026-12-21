@@ -22,6 +22,83 @@ async function switchClinic(page: Page) {
   await selector.selectOption("controlled-second-clinic")
 }
 
+test("staff assign an offer to an inactive doctor and see the saved team after reload", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 375, height: 812 })
+  await signIn(page)
+  await page.getByRole("button", { name: "Switch clinic location", exact: false }).click()
+  await page.getByRole("menuitem", { name: "Second Controlled Clinic", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Edit Noah Bennett" })).toBeVisible()
+  await page.getByRole("button", { name: "Add doctor" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add doctor" })
+  const addOffer = dialog.getByRole("button", { name: "Add treatment offer" })
+  await expect(addOffer).toBeVisible()
+  const active = dialog.getByRole("switch", { name: "Published profile" })
+  if (await active.isChecked()) await active.click()
+  await dialog.getByRole("textbox", { name: "First name" }).fill("Mina")
+  await dialog.getByRole("textbox", { name: "Last name" }).fill("Ellis")
+  await dialog.getByRole("combobox", { name: "Gender" }).selectOption("female")
+  const qualifications = dialog.getByRole("combobox", { name: "Qualifications" })
+  await qualifications.fill("MD")
+  await qualifications.press("Enter")
+  await dialog.getByRole("combobox", { name: "Languages" }).fill("Eng")
+  await dialog.getByRole("option", { name: "English" }).click()
+  await addOffer.press("Enter")
+  const offer = dialog.getByRole("combobox", { name: "Treatment offer 1" })
+  const level = dialog.getByRole("combobox", { name: "Treatment specialization 1" })
+  await offer.selectOption("controlled-second-clinic-offering-1")
+  await expect(level).toHaveValue("")
+  await dialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(level).toBeFocused()
+  await level.selectOption("specialist")
+  for (const width of [320, 375, 640, 768, 1024, 1280]) {
+    const colorScheme = width === 320 || width === 640 || width === 1280 ? "dark" : "light"
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width, height: width === 640 ? 390 : 812 })
+    await expect
+      .poll(() => page.locator("html").evaluate((root) => root.classList.contains("dark")))
+      .toBe(colorScheme === "dark")
+    await level.scrollIntoViewIfNeeded()
+    await expect(level).toBeInViewport()
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: `output/playwright/doctor-assignments/select-${width}-${colorScheme}.png` })
+  }
+  await dialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(dialog).toBeHidden()
+  await page.reload()
+  await page.getByRole("button", { name: "Edit Mina Ellis" }).click()
+  const saved = page.getByRole("dialog", { name: "Edit doctor" })
+  await expect(saved.getByRole("switch", { name: "Published profile" })).not.toBeChecked()
+  const treatments = saved.getByRole("list", { name: "Assigned treatments" })
+  await expect(
+    treatments.getByRole("listitem").filter({ hasText: "Available controlled treatment" }),
+  ).toHaveCount(1)
+  await treatments.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: "output/playwright/doctor-assignments/assigned-1280-dark.png" })
+  await saved.getByRole("button", { name: "Cancel" }).click()
+  await page.getByRole("button", { name: "Edit Available controlled treatment", exact: true }).click()
+  const team = page
+    .getByRole("dialog", { name: "Edit treatment" })
+    .getByRole("list", { name: "Assigned doctors" })
+  await expect(team.getByRole("listitem").filter({ hasText: "Mina Ellis" })).toHaveCount(1)
+  await team.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: "output/playwright/doctor-assignments/team-1280-dark.png" })
+  await page.setViewportSize({ width: 320, height: 812 })
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect(page.locator("html")).not.toHaveClass(/dark/)
+  await team.scrollIntoViewIfNeeded()
+  await expect(team).toBeInViewport()
+  expect(await team.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: "output/playwright/doctor-assignments/team-320-light.png" })
+  expect(errors).toEqual([])
+})
+
 test("doctor edits and protected switching stay bound to the selected clinic", async ({
   page,
   context,

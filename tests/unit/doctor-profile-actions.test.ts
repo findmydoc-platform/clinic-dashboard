@@ -5,6 +5,7 @@ import {
   handleDoctorImageReplace,
   handleDoctorImageRead,
   handleDoctorSpecialtyCreate,
+  handleDoctorTreatmentAssignment,
   handleDoctorUpdate,
 } from "@/features/clinic-dashboard/clinic-profile/server/public"
 import type { DoctorProfileProviderFactory } from "@/features/clinic-dashboard/clinic-profile/server/doctor-profile-provider"
@@ -12,6 +13,7 @@ import { createCsrfToken } from "@/lib/security/csrf"
 import { CLINIC_DASHBOARD_CSRF_HEADER } from "@/lib/security/csrf-contract"
 
 const providerMocks = vi.hoisted(() => ({
+  assignTreatments: vi.fn(),
   createDoctor: vi.fn(),
   createSpecialty: vi.fn(),
   loadDirectory: vi.fn(),
@@ -159,6 +161,33 @@ describe("Doctor profile mutations", () => {
   afterEach(() => {
     vi.clearAllMocks()
     vi.unstubAllEnvs()
+  })
+
+  it("binds add-only assignments to the route and rejects an untrusted request before writing", async () => {
+    const path = "/api/dashboard/clinics/controlled-clinic/doctors/doctor-1/treatments"
+    const assignments = [{ offeringId: "offer-1", specializationLevel: "general_practice" }]
+    const saved = [{ ...assignments[0], id: "link-1" }]
+    providerMocks.assignTreatments.mockResolvedValue({ ok: true, value: saved })
+    for (const [request, status] of [
+      [jsonRequest(path, { assignments, doctorId: "doctor-2" }), 400],
+      [jsonRequest(path, { assignments: [] }), 400],
+      [jsonRequest(path + "?clinicId=foreign", { assignments }), 400],
+      [jsonRequest(path, { assignments: [{ offeringId: "offer-1" }] }), 400],
+      [new NextRequest("http://localhost:3000" + path, { method: "POST" }), 403],
+    ] as const) {
+      const response = await handleDoctorTreatmentAssignment(request, "doctor-1", createProvider)
+      expect(response.status).toBe(status)
+      expectPrivate(response)
+    }
+    expect(providerMocks.assignTreatments).not.toHaveBeenCalled()
+    const response = await handleDoctorTreatmentAssignment(
+      jsonRequest(path, { assignments }),
+      "doctor-1",
+      createProvider,
+    )
+    expectPrivate(response)
+    expect(await response.json()).toEqual(saved)
+    expect(providerMocks.assignTreatments).toHaveBeenCalledWith("doctor-1", assignments)
   })
 
   it("creates a doctor through the request-scoped clinic provider", async () => {

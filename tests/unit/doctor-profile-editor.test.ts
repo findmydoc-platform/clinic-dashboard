@@ -34,6 +34,7 @@ const cardiologyAssignment = {
 
 function commandFixture(overrides: Partial<DoctorProfileCommands> = {}): DoctorProfileCommands {
   return {
+    assignTreatments: vi.fn(async () => []),
     createDoctor: vi.fn(async () => inactiveDoctor),
     createSpecialty: vi.fn(async () => cardiologyAssignment),
     replaceImage: vi.fn(async () => ({
@@ -69,6 +70,42 @@ function validNewDraft() {
 }
 
 describe("doctor profile editor", () => {
+  it("requires a level for each added offer before creating the doctor", async () => {
+    const commands = commandFixture()
+    const result = await saveDoctorProfileDraft(commands, {
+      ...validNewDraft(),
+      pendingTreatments: [{ clientId: "row-1", offeringId: "offer-1", specializationLevel: "" }],
+    })
+    expect(result.failedSteps).toEqual([{ kind: "validation" }])
+    expect(commands.createDoctor).not.toHaveBeenCalled()
+  })
+
+  it("retries the pending batch before activation without re-creating the doctor", async () => {
+    const input = [
+      { offeringId: "offer-1", specializationLevel: "specialist" },
+      { offeringId: "offer-2", specializationLevel: "general_practice" },
+    ] as const
+    const pendingTreatments = input.map((row, index) => ({ ...row, clientId: `row-${index}` }))
+    const saved = input.map((row, index) => ({ ...row, id: `link-${index}` }))
+    const commands = commandFixture({
+      assignTreatments: vi.fn(async () => saved).mockRejectedValueOnce(new Error("unavailable")),
+    })
+    const first = await saveDoctorProfileDraft(commands, {
+      ...validNewDraft(),
+      active: true,
+      pendingTreatments,
+    })
+    expect(first.status).toBe("partial")
+    expect(first.failedSteps).toEqual([{ kind: "treatments" }])
+    expect(first.draft.pendingTreatments).toEqual(pendingTreatments)
+    expect(commands.updateDoctor).not.toHaveBeenCalled()
+    const retry = await saveDoctorProfileDraft(commands, first.draft, first.doctor)
+    expect(commands.createDoctor).toHaveBeenCalledTimes(1)
+    expect(commands.assignTreatments).toHaveBeenLastCalledWith(inactiveDoctor.id, input)
+    expect(retry.doctor).toMatchObject({ active: true, treatments: saved })
+    expect(retry.draft.pendingTreatments).toEqual([])
+  })
+
   it("retains the original doctor and draft without claiming saved changes when every submitted change fails", async () => {
     const draft = { ...createDoctorProfileDraft(inactiveDoctor), biography: "Unfinished biography" }
     const commands = commandFixture({

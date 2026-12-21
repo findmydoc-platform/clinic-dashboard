@@ -20,6 +20,7 @@ import {
   doctorTitleValues,
 } from "../model/doctor-profile"
 import type { DoctorProfileChangeError, DoctorProfileProviderFactory } from "./doctor-profile-provider"
+import { doctorTreatmentRequest } from "../model/doctor-treatment-contract"
 
 const doctorIdSchema = z
   .string()
@@ -207,6 +208,35 @@ export async function handleDoctorUpdate(
     )
     const response = result.ok ? privateJson(result.value) : providerErrorResponse(result.error)
     return authorization.applyToResponse(response)
+  } catch {
+    return authorization.applyToResponse(privateJson({ code: "DOCTOR_SERVICE_UNAVAILABLE" }, 503))
+  }
+}
+
+export async function handleDoctorTreatmentAssignment(
+  request: NextRequest,
+  doctorIdValue: string,
+  createProvider: DoctorProfileProviderFactory,
+) {
+  if (!validateMutationRequest(request)) return privateJson({ code: "REQUEST_REJECTED" }, 403)
+  const doctorId = validatedId(doctorIdValue)
+  const input = doctorTreatmentRequest.safeParse(await readJson(request))
+  if (!doctorId || !input.success || request.nextUrl.searchParams.size)
+    return privateJson({ code: "INVALID_INPUT" }, 400)
+  const authorization = await resolveClinicDashboardMutationAccess(request)
+  if (authorization.status !== "approved")
+    return authorization.applyToResponse(accessErrorResponse(authorization.status))
+  if (!authorization.capabilities.includes("clinic-treatments:edit"))
+    return authorization.applyToResponse(providerErrorResponse("forbidden"))
+
+  try {
+    const result = await createProvider(authorization.accessToken, authorization.clinicId).assignTreatments(
+      doctorId,
+      input.data.assignments,
+    )
+    return authorization.applyToResponse(
+      result.ok ? privateJson(result.value) : providerErrorResponse(result.error),
+    )
   } catch {
     return authorization.applyToResponse(privateJson({ code: "DOCTOR_SERVICE_UNAVAILABLE" }, 503))
   }

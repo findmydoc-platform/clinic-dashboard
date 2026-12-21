@@ -13,8 +13,10 @@ import type {
   MasterTreatment,
 } from "../../model/clinic-treatment"
 import { isValidClinicTreatmentPrice } from "../../model/clinic-treatments"
+import type { DoctorProfile } from "../../model/doctor-profile"
 
 type TreatmentDialogProps = Readonly<{
+  assignedDoctors?: readonly DoctorProfile[]
   contextNavigation?: ReactNode
   availableTreatments: readonly MasterTreatment[]
   initialTreatment?: ClinicTreatmentOffering
@@ -30,6 +32,7 @@ type TreatmentDialogProps = Readonly<{
 }>
 
 export function TreatmentDialog({
+  assignedDoctors,
   availableTreatments,
   contextNavigation,
   initialTreatment,
@@ -259,6 +262,32 @@ export function TreatmentDialog({
             )}
           </Field>
 
+          {initialTreatment ? (
+            <section className="grid gap-2">
+              <h3 id="assigned-doctors" className="text-sm font-bold">
+                Assigned doctors
+              </h3>
+              {!assignedDoctors ? (
+                <p className="text-sm">The assigned team is temporarily unavailable.</p>
+              ) : assignedDoctors.length ? (
+                <ul aria-labelledby="assigned-doctors" className="divide-y divide-[var(--border)] text-sm">
+                  {assignedDoctors.map((doctor) => (
+                    <li
+                      key={doctor.id}
+                      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2"
+                    >
+                      <span className="min-w-0 wrap-anywhere">
+                        {doctor.firstName} {doctor.lastName}
+                      </span>
+                      <span className="text-xs">{doctor.active ? "Active" : "Inactive"}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm">No doctors assigned. Add this offer in a doctor’s profile.</p>
+              )}
+            </section>
+          ) : null}
           {isCreating ? (
             <p className="text-sm leading-6 text-[var(--secondary)]">
               New treatments are added inactive. Activate the treatment after it has been saved.

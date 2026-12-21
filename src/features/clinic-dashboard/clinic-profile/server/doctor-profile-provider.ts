@@ -8,6 +8,8 @@ import type {
   DoctorProfileUpdate,
   DoctorSpecialtyAssignment,
   DoctorSpecialtyInput,
+  DoctorTreatmentAssignment,
+  DoctorTreatmentInput,
 } from "../model/doctor-profile"
 
 export type DoctorProfileReadError = "forbidden" | "temporarily-unavailable" | "unauthorized"
@@ -33,6 +35,10 @@ export type DoctorProfileImageUpload = Readonly<{
 }>
 
 export type DoctorProfileProvider = Readonly<{
+  assignTreatments: (
+    doctorId: string,
+    assignments: readonly DoctorTreatmentInput[],
+  ) => Promise<DoctorProfileProviderResult<readonly DoctorTreatmentAssignment[], DoctorProfileChangeError>>
   loadImage: (
     doctorId: string,
   ) => Promise<
@@ -45,9 +51,9 @@ export type DoctorProfileProvider = Readonly<{
     doctorId: string,
     input: DoctorSpecialtyInput,
   ) => Promise<DoctorProfileProviderResult<DoctorSpecialtyAssignment, DoctorProfileChangeError>>
-  loadDirectory: () => Promise<
-    DoctorProfileProviderResult<DoctorDirectoryReadySnapshot, DoctorProfileReadError>
-  >
+  loadDirectory: (options?: {
+    includeTreatments: boolean
+  }) => Promise<DoctorProfileProviderResult<DoctorDirectoryReadySnapshot, DoctorProfileReadError>>
   replaceImage: (
     doctorId: string,
     input: DoctorProfileImageUpload,

@@ -5,6 +5,8 @@ import type {
   DoctorProfileUpdate,
   DoctorSpecialtyAssignment,
   DoctorSpecialtyInput,
+  DoctorTreatmentAssignment,
+  DoctorTreatmentInput,
 } from "./doctor-profile"
 
 export type DoctorProfileImageInput = Readonly<{
@@ -23,6 +25,10 @@ export class DoctorProfileCommandError extends Error {
 }
 
 export type DoctorProfileCommands = Readonly<{
+  assignTreatments: (
+    doctorId: string,
+    assignments: readonly DoctorTreatmentInput[],
+  ) => Promise<readonly DoctorTreatmentAssignment[]>
   createDoctor: (input: DoctorProfileFields) => Promise<DoctorProfile>
   createSpecialty: (doctorId: string, input: DoctorSpecialtyInput) => Promise<DoctorSpecialtyAssignment>
   replaceImage: (doctorId: string, input: DoctorProfileImageInput) => Promise<DoctorProfileImageReplaceResult>

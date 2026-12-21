@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { expect, fn, userEvent, within } from "storybook/test"
 import { clinicTreatmentSnapshotFixture } from "../../testing/clinic-profile.fixtures"
+import { doctorDirectoryFixture } from "../../testing/doctor-profile.fixtures"
 import { TreatmentDialog } from "./TreatmentDialog"
 
 const treatment = clinicTreatmentSnapshotFixture.offerings[0]
@@ -8,6 +9,7 @@ const availableTreatments = [clinicTreatmentSnapshotFixture.catalogue[3]] as con
 
 const meta = {
   args: {
+    assignedDoctors: doctorDirectoryFixture.doctors,
     availableTreatments,
     initialTreatment: treatment,
     isBusy: false,
@@ -29,6 +31,8 @@ type Story = StoryObj<typeof meta>
 export const EditableTreatment: Story = {
   play: async ({ args, canvasElement }) => {
     const dialog = within(canvasElement).getByRole("dialog", { name: "Edit treatment" })
+    const team = within(dialog).getByRole("list", { name: "Assigned doctors" })
+    await expect(within(team).getAllByRole("listitem")).toHaveLength(doctorDirectoryFixture.doctors.length)
     await expect(within(dialog).getByRole("textbox", { name: "Treatment" })).toHaveAttribute("readonly")
     await expect(within(dialog).getByText(treatment.treatment.descriptionText)).toBeInTheDocument()
 

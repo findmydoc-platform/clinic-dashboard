@@ -11,8 +11,10 @@ import {
   doctorTitleValues,
   type DoctorProfile,
   type DoctorSpecialtyAssignment,
+  type DoctorTreatmentAssignment,
   type MedicalSpecialtyOption,
 } from "../model/doctor-profile"
+import { doctorTreatmentSnapshot } from "../model/doctor-treatment-contract"
 import type {
   DoctorProfileChangeError,
   DoctorProfileProvider,
@@ -352,6 +354,26 @@ export function createPayloadDoctorProfileProvider(
   sourceFetch: typeof fetch = fetch,
 ): DoctorProfileProvider {
   const fetcher = withWebsiteDeploymentAccess(sourceFetch)
+  async function treatmentSnapshot(init: RequestInit) {
+    const response = await requestPayloadJson(
+      endpointFor(`/api/clinic-dashboard/clinics/${encodeURIComponent(clinicId)}/doctor-treatments`),
+      { ...init, headers: { ...init.headers, "X-Findmydoc-Clinic-Scope-Contract": "clinic-scope-v1" } },
+      fetcher,
+    )
+    if (!response.ok) return { ok: false, error: changeErrorForStatus(response.status) } as const
+    const parsed = doctorTreatmentSnapshot.safeParse(response.value)
+    if (!parsed.success || parsed.data.clinicId !== clinicId)
+      return { ok: false, error: "invalid-data" } as const
+    const byDoctor = new Map<string, DoctorTreatmentAssignment[]>()
+    for (const { doctorId, ...assignment } of parsed.data.assignments) {
+      const current = byDoctor.get(doctorId) ?? []
+      if (current.some(({ offeringId }) => offeringId === assignment.offeringId))
+        return { ok: false, error: "invalid-data" } as const
+      current.push(assignment)
+      byDoctor.set(doctorId, current)
+    }
+    return { ok: true, value: byDoctor } as const
+  }
   async function loadRawDoctor(doctorId: string) {
     const response = await requestPayloadJson(
       scopedDoctorEndpoint(clinicId, doctorId),
@@ -468,6 +490,18 @@ export function createPayloadDoctorProfileProvider(
   }
 
   return {
+    async assignTreatments(doctorId, assignments) {
+      const result = await treatmentSnapshot(mutationInit(accessToken, "POST", { doctorId, assignments }))
+      if (!result.ok) return result
+      const saved = result.value.get(doctorId)
+      if (
+        !saved ||
+        result.value.size !== 1 ||
+        assignments.some((row) => !saved.some((link) => link.offeringId === row.offeringId))
+      )
+        return { ok: false, error: "invalid-data" }
+      return { ok: true, value: saved }
+    },
     async loadImage(doctorId) {
       try {
         const response = await fetcher(
@@ -589,11 +623,12 @@ export function createPayloadDoctorProfileProvider(
         return { error: "temporarily-unavailable", ok: false }
       }
     },
-    async loadDirectory() {
+    async loadDirectory(options) {
       try {
-        const [doctorResponse, catalog] = await Promise.all([
+        const [doctorResponse, catalog, treatments] = await Promise.all([
           requestPayloadJson(scopedDoctorsEndpoint(clinicId), readInit(accessToken), fetcher),
           loadCatalog(),
+          options?.includeTreatments ? treatmentSnapshot(readInit(accessToken)) : undefined,
         ])
         if (!doctorResponse.ok) {
           return { error: readErrorForStatus(doctorResponse.status), ok: false }
@@ -622,9 +657,17 @@ export function createPayloadDoctorProfileProvider(
           ok: true,
           value: {
             doctors: doctorsParsed.data.docs
-              .map((doctor) => mapDoctor(doctor, clinicId, assignmentsByDoctorId.get(doctor.id) ?? []))
+              .map((doctor) => ({
+                ...mapDoctor(doctor, clinicId, assignmentsByDoctorId.get(doctor.id) ?? []),
+                ...(treatments?.ok ? { treatments: treatments.value.get(doctor.id) ?? [] } : {}),
+              }))
               .sort(sortDoctors),
             medicalSpecialties: catalog.value.specialties,
+            treatmentAssignmentStatus: treatments
+              ? treatments.ok
+                ? "ready"
+                : "temporarily-unavailable"
+              : undefined,
             status: "ready",
           },
         }

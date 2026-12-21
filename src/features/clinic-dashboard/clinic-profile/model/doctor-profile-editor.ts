@@ -5,6 +5,7 @@ import type {
   DoctorProfile,
   DoctorProfileFields,
   DoctorSpecializationLevel,
+  DoctorTreatmentInput,
   DoctorTitle,
 } from "./doctor-profile"
 import { DoctorProfileCommandError, type DoctorProfileCommands } from "./doctor-profile-commands"
@@ -14,6 +15,12 @@ export type DoctorSpecialtyDraft = Readonly<{
   clientId: string
   medicalSpecialtyId: string
   specializationLevel: DoctorSpecializationLevel | ""
+}>
+
+export type DoctorTreatmentDraft = Readonly<{
+  clientId: string
+  offeringId: string
+  specializationLevel: DoctorTreatmentInput["specializationLevel"] | ""
 }>
 
 export type DoctorProfileDraft = Readonly<{
@@ -30,6 +37,7 @@ export type DoctorProfileDraft = Readonly<{
   lastName: string
   qualifications: string
   specialties: readonly DoctorSpecialtyDraft[]
+  pendingTreatments: readonly DoctorTreatmentDraft[]
   title: DoctorTitle | ""
 }>
 
@@ -42,7 +50,14 @@ export type DoctorProfileSaveResult = Readonly<{
 
 export type DoctorProfileSaveFailure =
   | Readonly<{
-      kind: "activation" | "image" | "image-cleanup" | "profile" | "profile-uncertain" | "validation"
+      kind:
+        | "activation"
+        | "image"
+        | "image-cleanup"
+        | "profile"
+        | "profile-uncertain"
+        | "treatments"
+        | "validation"
     }>
   | Readonly<{
       clientId: string
@@ -59,6 +74,7 @@ export type DoctorProfileDraftErrors = Readonly<
       | "lastName"
       | "biography"
       | "qualifications"
+      | "pendingTreatments"
       | "specialties",
       string
     >
@@ -121,6 +137,7 @@ export function createDoctorProfileDraft(doctor?: DoctorProfile): DoctorProfileD
     languages: doctor?.languages ?? [],
     lastName: doctor?.lastName ?? "",
     qualifications: doctor?.qualifications.join("\n") ?? "",
+    pendingTreatments: [],
     specialties:
       doctor?.specialties.map((specialty) => ({
         assignmentId: specialty.id,
@@ -183,6 +200,11 @@ export function getDoctorProfileDraftErrors(draft: DoctorProfileDraft): DoctorPr
     if (new Set(specialtyIds).size !== specialtyIds.length) {
       errors.specialties = "Each specialty can only be assigned once."
     }
+  }
+  if (draft.pendingTreatments.some(({ offeringId }) => !offeringId)) {
+    errors.pendingTreatments = "Select a treatment offer or discard the row."
+  } else if (draft.pendingTreatments.some(({ specializationLevel }) => !specializationLevel)) {
+    errors.pendingTreatments = "Select a specialization level for each treatment offer."
   }
   return errors
 }
@@ -331,6 +353,7 @@ export async function saveDoctorProfileDraft(
       doctor = {
         ...result.value.profile,
         specialties: doctor.specialties,
+        treatments: doctor.treatments,
       }
       continue
     }
@@ -356,6 +379,20 @@ export async function saveDoctorProfileDraft(
     }
   }
 
+  if (draft.pendingTreatments.length) {
+    try {
+      const additions = draft.pendingTreatments.flatMap(({ offeringId, specializationLevel }) =>
+        specializationLevel ? [{ offeringId, specializationLevel }] : [],
+      )
+      const treatments = await commands.assignTreatments(doctorId, additions)
+      doctor = { ...doctor, treatments }
+      updatedDraft = { ...updatedDraft, pendingTreatments: [] }
+      changed = true
+    } catch {
+      failedSteps.push({ kind: "treatments" })
+    }
+  }
+
   const hasBlockingFollowUpFailure = failedSteps.some(({ kind }) => kind !== "image-cleanup")
   if (updatedDraft.activationPending && !updatedDraft.active) {
     updatedDraft = { ...updatedDraft, activationPending: false }
@@ -367,6 +404,7 @@ export async function saveDoctorProfileDraft(
         ...activatedDoctor,
         image: doctor.image,
         specialties: doctor.specialties,
+        treatments: doctor.treatments,
       }
       updatedDraft = { ...updatedDraft, activationPending: false }
     } catch {

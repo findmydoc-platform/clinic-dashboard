@@ -5,7 +5,11 @@ import { Pencil, UserPlus } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import type { DoctorDirectorySnapshot, DoctorProfile } from "../../model/doctor-profile"
+import type {
+  DoctorDirectorySnapshot,
+  DoctorProfile,
+  DoctorTreatmentOptions,
+} from "../../model/doctor-profile"
 import type { DoctorProfileCommands } from "../../model/doctor-profile-commands"
 import { saveDoctorProfileDraft, type DoctorProfileDraft } from "../../model/doctor-profile-editor"
 import { DoctorProfileDialog, type DoctorEditorDepartureRequest } from "./DoctorProfileDialog"
@@ -19,6 +23,7 @@ type DoctorDirectoryProps = Readonly<{
   onEditorPresenceChange?: (isOpen: boolean) => void
   onDoctorsChange?: (doctors: readonly DoctorProfile[]) => void
   snapshot: DoctorDirectorySnapshot
+  treatmentOptions?: DoctorTreatmentOptions
 }>
 
 function sortDoctors(doctors: readonly DoctorProfile[]) {
@@ -39,6 +44,7 @@ export function DoctorDirectory({
   commands,
   onDoctorsChange,
   snapshot,
+  treatmentOptions,
   navigationNotice,
   onEditorPresenceChange,
   onNavigationRequestChange,
@@ -200,6 +206,7 @@ export function DoctorDirectory({
           navigationNotice={navigationNotice}
           key={dialogSession}
           medicalSpecialties={snapshot.medicalSpecialties}
+          treatmentOptions={treatmentOptions}
           onOpenChange={setDialogOpen}
           onEditorPresenceChange={onEditorPresenceChange}
           onNavigationRequestChange={onNavigationRequestChange}
