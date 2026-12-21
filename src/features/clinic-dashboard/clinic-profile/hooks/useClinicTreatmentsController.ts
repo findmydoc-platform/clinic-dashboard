@@ -143,9 +143,14 @@ export function useClinicTreatmentsController({
           ? await commands.updateTreatment(selectedOffering.id, {
               active: input.active,
               expectedRevision: selectedOffering.revision,
+              offerDetails: input.offerDetails,
               price: input.price,
             })
-          : await commands.createTreatment({ price: input.price, treatmentId: input.treatmentId })
+          : await commands.createTreatment({
+              offerDetails: input.offerDetails,
+              price: input.price,
+              treatmentId: input.treatmentId,
+            })
         if (activeCommands.current !== commands) return false
         const nextSnapshot = {
           ...snapshot,

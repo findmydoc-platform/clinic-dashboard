@@ -142,7 +142,7 @@ The Dashboard owns these same-origin contracts:
 | `/auth/session/recover`                              | `GET`                    | Render the protected recovery form with one automatic submission or a Continue action without JavaScript.                                                                                                                                     |
 | `/api/auth/session/recover`                          | `POST`                   | Validate the bounded form, origin and session-bound CSRF; refresh and retry once or verify and clear without refresh; propagate cookies through a private `303`.                                                                              |
 | `/api/dashboard/bootstrap`                           | `GET`                    | Return the person-scoped `clinic-scope-v1` DTO for client-side refreshes. React Server Components call the same server data function directly instead.                                                                                        |
-| `/api/dashboard/clinics/:clinicId/clinic-treatments` | `GET` / `POST` / `PATCH` | Read the assigned clinic's treatment offerings, add a master-treatment assignment, or update only its EUR price and active status. The clinic identity is always derived server-side.                                                         |
+| `/api/dashboard/clinics/:clinicId/clinic-treatments` | `GET` / `POST` / `PATCH` | Read clinic offers, add an inactive offer, or change its details, EUR estimate and availability. The server verifies the clinic.                                                                                                              |
 | `/api/dashboard/clinics/:clinicId/gallery`           | `GET` / `PUT`            | Read or atomically save the assigned clinic's ordered public gallery against its current revision.                                                                                                                                            |
 | `/api/dashboard/clinics/:clinicId/gallery/media`     | `POST`                   | Upload one private clinic-owned draft image through a verified multipart request.                                                                                                                                                             |
 | `/api/dashboard/clinics/:clinicId/gallery/discard`   | `POST`                   | Schedule deletion of selected clinic-owned drafts that were not saved.                                                                                                                                                                        |
@@ -409,22 +409,28 @@ uncertainty. Controlled providers have no appealable cases and fail closed with 
 a successful appeal. Offline BFF tests exercise the normal session/provider composition with only external Supabase
 and Website boundaries replaced. This source wiring does not establish deployed availability or mail delivery.
 
-The clinic-treatment domain uses one private `ClinicTreatmentProvider` for `loadTreatments()`, `createTreatment()`, and
-`updateTreatment()`. Its Payload adapter targets only the focused `GET`, `POST`, and `PATCH`
-`/api/clinic-dashboard/clinics/{clinicId}/treatments` contract with exactly one `X-Findmydoc-Clinic-Scope-Contract: clinic-scope-v1` header. The Website endpoint checks the current principal against that explicit clinic target,
-returns plain-text central treatment descriptions, creates offerings inactive, and permits updates only to the EUR
-price and active status after an optimistic revision check. Browser code uses the same-origin BFF with private no-store
-responses and fixes the clinic identifier in every request path. Bodies cannot select another clinic.
+The private `ClinicTreatmentProvider` calls `GET`, `POST` and `PATCH` on
+`/api/clinic-dashboard/clinics/{clinicId}/treatments`. Each request sends `X-Findmydoc-Clinic-Scope-Contract: clinic-scope-v1`
+and `X-Findmydoc-Clinic-Treatments-Contract: clinic-treatments-v2`. Deploy the compatible Website provider before the
+Dashboard consumer. The Website verifies clinic access on every operation. Requests from the browser use the same-origin
+BFF, private no-store responses and a fixed clinic path. The body cannot select a clinic.
 
-The Dashboard snapshot maps Website `priceEUR` to the UI's fixed-EUR `price` field and preserves each ISO `revision`.
-Create sends only `{ treatmentId, priceEUR }`. Update sends `{ offeringId, expectedRevision, priceEUR, active }`; stale
-revisions and serializable update conflicts map to `409 CLINIC_TREATMENT_CONFLICT`, reload the latest offering, and keep the dialog open so the user can
-review and resubmit unsaved values. The adapter validates the focused DTO and never depends on generic Payload
-collection paths, query grammar, depth, relationship expansion, or collection response envelopes.
+The editor shows the catalogue name and description as read-only. Staff enter a non-binding EUR estimate for a typical
+case. The required `price` maps to Website `priceEUR`, accepts zero and allows up to two decimal places. Create sends
+`{ treatmentId, priceEUR, offerDetails? }` and starts inactive. Update sends
+`{ offeringId, expectedRevision, priceEUR, active, offerDetails? }`. The optional details belong to the clinic.
+They include a summary, included services, process steps, duration, care coordination, aftercare and exclusions.
+Each nonblank line in either list becomes one entry in the order entered. The editor sends the complete group only
+when it changes. An empty object clears the group. Omitting it preserves stored details.
+
+The adapter validates the focused response and preserves each ISO `revision`. Stale revisions and serializable
+update conflicts map to `409 CLINIC_TREATMENT_CONFLICT`. The Dashboard reloads the offer and keeps the editor open
+so staff can review their values before saving again. Saving a public offer refreshes the public profile through
+the Website's revalidation process. Offer changes are separate from clinic profile drafts.
 
 Treatment editing stays under the existing Profile destination. A native editor includes the existing clinic-switch intent so it works while the outer header is inert. The same shared departure guard offers keep editing, save for the original clinic and continue, or explicit discard. A failed save keeps the editor and destination unchanged. Deactivation remains an `active: false` update; no catalogue management or deletion operation is introduced.
 
-Before a source 401/403 can hide the editor, the treatment browser adapter invokes the existing scope-bound recovery callback. The editor supplies its actual private treatment, price and availability draft to the existing access-loss capsule. Unmounted or replaced controllers ignore delayed results and cannot refresh, mutate or navigate a different clinic. Principal/session cleanup and discard remain owned by the shared guard. These source and controlled-browser checks do not establish deployed Preview or Production availability.
+Before a source 401/403 can hide the editor, the treatment browser adapter invokes the existing scope-bound recovery callback. The editor supplies its private treatment, estimate, offer details and availability draft to the existing access-loss capsule. Unmounted or replaced controllers ignore delayed results and cannot refresh, mutate or navigate a different clinic. Principal/session cleanup and discard remain owned by the shared guard. These source and controlled-browser checks do not establish deployed Preview or Production availability.
 
 The clinic-gallery domain uses one private `ClinicGalleryProvider` for snapshot reads, one-file draft uploads,
 atomic ordered saves, draft discard, and protected image streaming. Browser and Website operations carry the clinic

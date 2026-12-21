@@ -6,6 +6,7 @@ import type { ClinicDashboardCapability } from "@/features/clinic-dashboard/auth
 import { resolveClinicDashboardMutationAccess } from "@/features/clinic-dashboard/auth/server/public"
 import { validateMutationRequest } from "@/lib/security/csrf"
 import { createPrivateJsonResponse as privateJson, readPrivateJson } from "@/lib/security/private-response"
+import { offerDetailsSchema } from "../model/offer-details"
 import type {
   ClinicTreatmentChangeError,
   ClinicTreatmentProviderFactory,
@@ -24,6 +25,7 @@ const priceSchema = z
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) <= 1e-8)
 const createSchema = z
   .object({
+    offerDetails: offerDetailsSchema.optional(),
     price: priceSchema,
     treatmentId: identifierSchema,
   })
@@ -32,11 +34,12 @@ const updateSchema = z
   .object({
     active: z.boolean(),
     expectedRevision: z.string().datetime({ offset: true }),
+    offerDetails: offerDetailsSchema.optional(),
     price: priceSchema,
   })
   .strict()
 
-const MAX_JSON_REQUEST_BODY_BYTES = 16 * 1024
+const MAX_JSON_REQUEST_BODY_BYTES = 64 * 1024
 
 function readJson(request: NextRequest) {
   return readPrivateJson(request, MAX_JSON_REQUEST_BODY_BYTES)

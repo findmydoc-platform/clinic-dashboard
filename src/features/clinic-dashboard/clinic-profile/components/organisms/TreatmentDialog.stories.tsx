@@ -64,7 +64,15 @@ export const AddTreatmentInactiveByDefault: Story = {
       availableTreatments[0].id,
     )
     await expect(within(dialog).getByText(availableTreatments[0].descriptionText)).toBeInTheDocument()
-    await userEvent.type(within(dialog).getByRole("spinbutton", { name: "Price (EUR)" }), "0")
+    const price = within(dialog).getByRole("spinbutton", { name: "Price (EUR)" })
+    await userEvent.click(price)
+    await userEvent.tab()
+    await expect(price).toHaveAttribute("aria-invalid", "true")
+    await expect(price).toHaveAccessibleErrorMessage(/required/i)
+    await expect(submit).toBeDisabled()
+    await userEvent.type(price, "0")
+    await expect(price).not.toHaveAttribute("aria-invalid")
+    await expect(submit).toBeEnabled()
     await userEvent.click(submit)
 
     await expect(args.onSave).toHaveBeenCalledWith({

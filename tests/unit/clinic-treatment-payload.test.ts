@@ -71,6 +71,41 @@ describe("Clinic treatment Payload adapter", () => {
     expect(new Headers(init?.headers).get("x-vercel-protection-bypass")).toBe("synthetic-target-bypass")
   })
 
+  it("negotiates offer details and preserves their order across reads and edits", async () => {
+    const offerDetails = {
+      summary: "Two-visit assessment",
+      processSteps: ["Send reports", "Meet specialist"],
+    }
+    const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+      expect(new Headers(init?.headers).get("X-Findmydoc-Clinic-Treatments-Contract")).toBe(
+        "clinic-treatments-v2",
+      )
+      const saved = { ...offering, offerDetails }
+      if (!init?.method) return jsonResponse({ catalogue: [treatment], offerings: [saved] })
+      expect(JSON.parse(String(init.body))).toMatchObject({ priceEUR: 0, offerDetails })
+      return jsonResponse(saved)
+    })
+    const provider = createPayloadClinicTreatmentProvider("access-token", "clinic-1", fetcher)
+    await expect(provider.loadTreatments()).resolves.toMatchObject({
+      ok: true,
+      value: { offerings: [{ offerDetails }] },
+    })
+    await expect(
+      provider.createTreatment({ price: 0, treatmentId: treatment.id, offerDetails }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { offerDetails, price: 0 },
+    })
+    await expect(
+      provider.updateTreatment(offering.id, {
+        price: 0,
+        active: false,
+        expectedRevision: offering.revision,
+        offerDetails,
+      }),
+    ).resolves.toMatchObject({ ok: true, value: { offerDetails, price: 0 } })
+  })
+
   it("creates treatments through the focused contract without caller-controlled active state", async () => {
     const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
       expect(init?.method).toBe("POST")
