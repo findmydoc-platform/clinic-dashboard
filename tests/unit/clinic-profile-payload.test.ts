@@ -75,6 +75,7 @@ describe("Clinic profile Payload provider", () => {
       )
       const headers = new Headers(init?.headers)
       expect(headers.get("X-Findmydoc-Clinic-Scope-Contract")).toBe("clinic-scope-v1")
+      expect(headers.get("X-Findmydoc-Clinic-Profile-Contract")).toBe("clinic-profile-v2")
       expect(headers.get("Authorization")).toBe("Bearer access-token")
       expect(headers.get("x-vercel-protection-bypass")).toBe("synthetic-target-bypass")
       expect(init?.cache).toBe("no-store")
