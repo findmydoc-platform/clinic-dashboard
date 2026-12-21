@@ -1,7 +1,7 @@
 import { Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { facilityDetails, type ClinicVisitInformation } from "../../model/visit-information"
+import { visitDetails, type ClinicVisitInformation } from "../../model/visit-information"
 import {
   clinicProfileWeekdayLabels,
   formatClinicProfileOpeningHoursDay,
@@ -38,14 +38,20 @@ export function ClinicProfileDetails({
   openingHours,
   visitInformation,
 }: ClinicProfileDetailsProps) {
-  const { attributes, accessibility, inpatientBeds } = facilityDetails(visitInformation)
-  const summary = [
-    attributes,
-    accessibility,
-    inpatientBeds && `${inpatientBeds} inpatient ${inpatientBeds === "1" ? "bed" : "beds"}`,
-  ]
+  const rows = visitDetails(visitInformation)
+  const summary = rows
+    .filter(([field]) => field.startsWith("facilities."))
+    .map(([field, , value]) =>
+      field === "facilities.inpatientBeds" && value
+        ? `${value} inpatient ${value === "1" ? "bed" : "beds"}`
+        : value,
+    )
     .filter(Boolean)
     .join(", ")
+  const services = [
+    ["arrival.", "Arrival & transfers"],
+    ["internationalCare.", "International patient support"],
+  ] as const
   return (
     <aside aria-label="Clinic profile details" className="min-w-0 space-y-6">
       <Card className="p-5">
@@ -113,7 +119,13 @@ export function ClinicProfileDetails({
       </Card>
       <Card className="p-5">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-xl font-bold text-[var(--secondary)]">Facilities &amp; patient services</h2>
+          <h2
+            id="clinic-patient-services"
+            tabIndex={-1}
+            className="scroll-mt-28 rounded-md text-xl font-bold text-[var(--secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+          >
+            Facilities &amp; patient services
+          </h2>
           {isEditing ? (
             <Button
               aria-label="Edit facilities & patient services"
@@ -131,6 +143,23 @@ export function ClinicProfileDetails({
             <dt className="font-bold text-[var(--secondary)]">Facilities &amp; access</dt>
             <dd className="mt-1 text-[var(--foreground)]">{summary || "Not provided"}</dd>
           </div>
+          {services.map(([prefix, title]) => {
+            const details = rows.filter(([field, , value]) => field.startsWith(prefix) && value)
+            return (
+              <div key={prefix} className="py-3 last:pb-0">
+                <dt className="font-bold text-[var(--secondary)]">{title}</dt>
+                <dd className="mt-1 wrap-anywhere text-[var(--foreground)]">
+                  {details.length
+                    ? details.map(([field, label, value]) => (
+                        <p key={field}>
+                          {label}: {value}
+                        </p>
+                      ))
+                    : "Not provided"}
+                </dd>
+              </div>
+            )
+          })}
         </dl>
       </Card>
     </aside>

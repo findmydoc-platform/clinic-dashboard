@@ -47,3 +47,39 @@ export const RemoveLastFacility: Story = {
     await expect(args.onSave).toHaveBeenCalledWith({})
   },
 }
+
+export const TransferWithoutWifi: Story = {
+  args: {
+    visitInformation: {
+      arrival: { airportTransfer: true, transferConditions: "Book a day ahead" },
+      internationalCare: {
+        coordinationLanguages: ["english"],
+        writtenPlanLanguages: ["spanish"],
+        interpretationAvailable: true,
+        interpretationLanguages: ["arabic"],
+      },
+    },
+  },
+  play: async ({ args, canvasElement }) => {
+    const dialog = within(canvasElement)
+    const time = dialog.getByLabelText("Travel time from the airport in minutes")
+    const apply = dialog.getByRole("button", { name: "Apply changes" })
+    await userEvent.type(time, "-1")
+    await userEvent.click(apply)
+    await expect(time).toHaveFocus()
+    await expect(args.onSave).not.toHaveBeenCalled()
+    await userEvent.clear(time)
+    await userEvent.type(time, "0")
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Interpretation available" }))
+    await userEvent.click(apply)
+    await expect(args.onSave).toHaveBeenCalledWith({
+      arrival: { airportTransfer: true, transferConditions: "Book a day ahead", airportTravelMinutes: 0 },
+      internationalCare: {
+        coordinationLanguages: ["english"],
+        writtenPlanLanguages: ["spanish"],
+        interpretationAvailable: false,
+        interpretationLanguages: [],
+      },
+    })
+  },
+}
