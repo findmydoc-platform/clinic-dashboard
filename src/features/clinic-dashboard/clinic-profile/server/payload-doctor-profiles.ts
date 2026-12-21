@@ -268,10 +268,12 @@ function rawDocument<TValue extends object>(value: TValue | Readonly<{ doc: TVal
   return "doc" in value ? value.doc : value
 }
 
+const doctorPageSize = 100
+
 function scopedDoctorsEndpoint(clinicId: string) {
   const endpoint = endpointFor(`/api/clinic-dashboard/clinics/${encodeURIComponent(clinicId)}/doctors`)
   endpoint.searchParams.set("depth", "1")
-  endpoint.searchParams.set("limit", "100")
+  endpoint.searchParams.set("limit", String(doctorPageSize))
   endpoint.searchParams.set("pagination", "false")
   endpoint.searchParams.set("where[clinic][equals]", clinicId)
   return endpoint
@@ -374,6 +376,31 @@ export function createPayloadDoctorProfileProvider(
     }
     return { ok: true, value: byDoctor } as const
   }
+
+  async function loadMissingTeamMembers(
+    directory: z.infer<typeof doctorListSchema>["docs"],
+    assignedIds: Iterable<string>,
+  ) {
+    const known = new Set(directory.map(({ id }) => id))
+    const missing = [...assignedIds].filter((id) => !known.has(id))
+    const extra: typeof directory = []
+    for (let start = 0; start < missing.length; start += doctorPageSize) {
+      const batch = new Set(missing.slice(start, start + doctorPageSize))
+      const endpoint = scopedDoctorsEndpoint(clinicId)
+      endpoint.searchParams.set("where[id][in]", [...batch].join(","))
+      const response = await requestPayloadJson(endpoint, readInit(accessToken), fetcher)
+      if (!response.ok) return undefined
+      const page = doctorListSchema.safeParse(response.value)
+      if (!page.success) return undefined
+      for (const doctor of page.data.docs) {
+        if (relationshipId(doctor.clinic) !== clinicId || !batch.delete(doctor.id)) return undefined
+        extra.push(doctor)
+      }
+      if (batch.size) return undefined
+    }
+    return extra
+  }
+
   async function loadRawDoctor(doctorId: string) {
     const response = await requestPayloadJson(
       scopedDoctorEndpoint(clinicId, doctorId),
@@ -637,37 +664,39 @@ export function createPayloadDoctorProfileProvider(
 
         const doctorsParsed = doctorListSchema.safeParse(doctorResponse.value)
         if (!doctorsParsed.success) return { error: "temporarily-unavailable", ok: false }
-        const doctorIds = doctorsParsed.data.docs.map((doctor) => doctor.id)
-        const assignmentsResponse = await loadRawDoctorSpecialties(doctorIds)
-        if (!assignmentsResponse.ok) {
-          return { error: readErrorForStatus(assignmentsResponse.status), ok: false }
-        }
-
+        const extra = treatments?.ok
+          ? await loadMissingTeamMembers(doctorsParsed.data.docs, treatments.value.keys())
+          : undefined
+        const links = extra && treatments?.ok ? treatments.value : undefined
+        const directory = [...doctorsParsed.data.docs, ...(extra ?? [])]
+        const doctorIds = directory.map(({ id }) => id)
         const assignmentsByDoctorId = new Map<string, DoctorSpecialtyAssignment[]>()
-        for (const rawAssignment of assignmentsResponse.value) {
-          const doctorId = relationshipId(rawAssignment.doctor)
-          if (!doctorIds.includes(doctorId)) continue
-          const assignment = mapDoctorSpecialty(rawAssignment, catalog.value.nameById)
-          const assignments = assignmentsByDoctorId.get(doctorId) ?? []
-          assignments.push(assignment)
-          assignmentsByDoctorId.set(doctorId, assignments)
+        for (let start = 0; start < doctorIds.length; start += doctorPageSize) {
+          const batch = doctorIds.slice(start, start + doctorPageSize)
+          const assignmentsResponse = await loadRawDoctorSpecialties(batch)
+          if (!assignmentsResponse.ok) {
+            return { error: readErrorForStatus(assignmentsResponse.status), ok: false }
+          }
+          for (const rawAssignment of assignmentsResponse.value) {
+            const doctorId = relationshipId(rawAssignment.doctor)
+            if (!batch.includes(doctorId)) continue
+            const assignment = mapDoctorSpecialty(rawAssignment, catalog.value.nameById)
+            const assignments = assignmentsByDoctorId.get(doctorId) ?? []
+            assignments.push(assignment)
+            assignmentsByDoctorId.set(doctorId, assignments)
+          }
         }
-
         return {
           ok: true,
           value: {
-            doctors: doctorsParsed.data.docs
+            doctors: directory
               .map((doctor) => ({
                 ...mapDoctor(doctor, clinicId, assignmentsByDoctorId.get(doctor.id) ?? []),
-                ...(treatments?.ok ? { treatments: treatments.value.get(doctor.id) ?? [] } : {}),
+                ...(links ? { treatments: links.get(doctor.id) ?? [] } : {}),
               }))
               .sort(sortDoctors),
             medicalSpecialties: catalog.value.specialties,
-            treatmentAssignmentStatus: treatments
-              ? treatments.ok
-                ? "ready"
-                : "temporarily-unavailable"
-              : undefined,
+            treatmentAssignmentStatus: treatments ? (links ? "ready" : "temporarily-unavailable") : undefined,
             status: "ready",
           },
         }

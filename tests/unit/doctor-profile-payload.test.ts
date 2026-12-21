@@ -116,6 +116,29 @@ describe("Doctor profile Payload adapter", () => {
     }
   })
 
+  it("resolves assigned team members beyond the first hundred doctors in the same clinic", async () => {
+    const doctors = Array.from({ length: 101 }, (_, index) => ({ ...upstreamDoctor, id: String(index + 1) }))
+    const link = { id: "link-101", offeringId: "offer-1", specializationLevel: "specialist" }
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const { pathname, searchParams } = new URL(String(input))
+      if (pathname === "/api/clinic-dashboard/clinics/clinic-1/doctors") {
+        return jsonResponse({
+          docs: searchParams.get("where[id][in]") === "101" ? doctors.slice(100) : doctors.slice(0, 100),
+        })
+      }
+      if (pathname.endsWith("/medical-specialties") || pathname.endsWith("/doctor-specialties"))
+        return jsonResponse({ docs: [] })
+      if (pathname === "/api/clinic-dashboard/clinics/clinic-1/doctor-treatments")
+        return jsonResponse({ clinicId: "clinic-1", assignments: [{ doctorId: "101", ...link }] })
+      throw new Error("Unexpected route")
+    })
+    const provider = createPayloadDoctorProfileProvider("access-token", "clinic-1", fetcher)
+    const result = await provider.loadDirectory({ includeTreatments: true })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.value.doctors.find(({ id }) => id === "101")?.treatments).toEqual([link])
+    expect(result.value.doctors).toHaveLength(101)
+  })
+
   it("loads only the authenticated clinic directory and existing specialty catalogue", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       const url = new URL(String(input))
