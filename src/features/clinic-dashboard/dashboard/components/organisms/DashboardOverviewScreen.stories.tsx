@@ -59,6 +59,15 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+function inDarkTheme(play: NonNullable<Story["play"]>, width?: number): NonNullable<Story["play"]> {
+  return async (context) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    if (width) await expect(window.innerWidth).toBe(width)
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    await play(context)
+  }
+}
+
 async function exerciseAvailable({ args, canvasElement }: Parameters<NonNullable<Story["play"]>>[0]) {
   const canvas = within(canvasElement)
   await expect(canvas.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible()
@@ -86,80 +95,82 @@ async function exerciseAvailable({ args, canvasElement }: Parameters<NonNullable
 
 export const Available: Story = { play: exerciseAvailable }
 
+const exerciseTopKpiScope: NonNullable<Story["play"]> = async ({ args, canvasElement }) => {
+  const canvas = within(canvasElement)
+  const region = canvas.getByRole("region", { name: "Dashboard metrics" })
+  const metrics = within(region)
+  await expect(region.children).toHaveLength(3)
+  await expect(metrics.getByRole("button", { name: "Open inquiries" })).toBeVisible()
+  await expect(metrics.getByRole("button", { name: "Reviews to answer" })).toBeVisible()
+  await expect(metrics.getByText("Public profile completion")).toBeVisible()
+  await expect(metrics.getByText("67%", { exact: true })).toBeVisible()
+  await expect(metrics.queryAllByRole("button")).toHaveLength(2)
+  const [completion, first, second] = Array.from(region.children, (card) => card.getBoundingClientRect())
+  const bounds = region.getBoundingClientRect()
+  await expect(region.firstElementChild).toHaveTextContent("Public profile completion")
+  await expect(completion.left).toBeCloseTo(bounds.left, 0)
+  await expect(second.right).toBeCloseTo(bounds.right, 0)
+  await expect(first.width).toBeCloseTo(second.width, 0)
+  if (window.innerWidth >= 640) {
+    await expect(first.height).toBeCloseTo(second.height, 0)
+    const inquiryTitle = metrics.getByText("Open inquiries", { exact: true }).getBoundingClientRect()
+    const reviewTitle = metrics.getByText("Reviews to answer", { exact: true }).getBoundingClientRect()
+    await expect(inquiryTitle.top).toBeCloseTo(reviewTitle.top, 0)
+    const inquiryValue = within(metrics.getByRole("button", { name: "Open inquiries" }))
+      .getByText("9", { exact: true })
+      .getBoundingClientRect()
+    const reviewValue = within(metrics.getByRole("button", { name: "Reviews to answer" }))
+      .getByText("4", { exact: true })
+      .getBoundingClientRect()
+    await expect(inquiryValue.top).toBeCloseTo(reviewValue.top, 0)
+    if (window.innerWidth >= 1280) {
+      await expect(completion.height).toBeCloseTo(first.height, 0)
+      await expect(
+        metrics.getByText("Public profile completion", { exact: true }).getBoundingClientRect().top,
+      ).toBeCloseTo(inquiryTitle.top, 0)
+      await expect(metrics.getByText("67%", { exact: true }).getBoundingClientRect().top).toBeCloseTo(
+        inquiryValue.top,
+        0,
+      )
+    }
+  }
+  await expect(first.height).toBeGreaterThanOrEqual(96)
+  await expect(second.height).toBeGreaterThanOrEqual(96)
+  if (window.innerWidth >= 1280) {
+    await expect(completion.width).toBeCloseTo(first.width, 0)
+    await expect(completion.top).toBeCloseTo(first.top, 0)
+    await expect(first.top).toBeCloseTo(second.top, 0)
+    await expect(first.left).toBeGreaterThanOrEqual(completion.right)
+    await expect(second.left).toBeGreaterThanOrEqual(first.right)
+  } else if (window.innerWidth >= 640) {
+    await expect(completion.width).toBeCloseTo(bounds.width, 0)
+    await expect(first.top).toBeGreaterThanOrEqual(completion.bottom)
+    await expect(first.top).toBeCloseTo(second.top, 0)
+    await expect(first.left).toBeCloseTo(bounds.left, 0)
+    await expect(second.left).toBeGreaterThanOrEqual(first.right)
+  } else {
+    await expect(completion.width).toBeCloseTo(bounds.width, 0)
+    await expect(first.width).toBeCloseTo(bounds.width, 0)
+    await expect(first.top).toBeGreaterThanOrEqual(completion.bottom)
+    await expect(second.top).toBeGreaterThanOrEqual(first.bottom)
+  }
+  await expect(args.onMetricSelect).not.toHaveBeenCalled()
+  await expect(canvas.getByRole("button", { name: /Profile views 284/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  const firstStage = canvas.getByRole("button", { name: /Impressions Not available/ })
+  firstStage.focus()
+  await userEvent.keyboard("{Enter}")
+  await expect(firstStage).toHaveFocus()
+  await expect(getComputedStyle(firstStage).outlineWidth).toBe("2px")
+  await expect(args.onMetricSelect).toHaveBeenCalledWith("impressions")
+  await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+}
+
 export const TopKpiScope: Story = {
   globals: { viewport: { value: "desktop1440" } },
-  play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement)
-    const region = canvas.getByRole("region", { name: "Dashboard metrics" })
-    const metrics = within(region)
-    await expect(region.children).toHaveLength(3)
-    await expect(metrics.getByRole("button", { name: "Open inquiries" })).toBeVisible()
-    await expect(metrics.getByRole("button", { name: "Reviews to answer" })).toBeVisible()
-    await expect(metrics.getByText("Public profile completion")).toBeVisible()
-    await expect(metrics.getByText("67%", { exact: true })).toBeVisible()
-    await expect(metrics.queryAllByRole("button")).toHaveLength(2)
-    const [completion, first, second] = Array.from(region.children, (card) => card.getBoundingClientRect())
-    const bounds = region.getBoundingClientRect()
-    await expect(region.firstElementChild).toHaveTextContent("Public profile completion")
-    await expect(completion.left).toBeCloseTo(bounds.left, 0)
-    await expect(second.right).toBeCloseTo(bounds.right, 0)
-    await expect(first.width).toBeCloseTo(second.width, 0)
-    if (window.innerWidth >= 640) {
-      await expect(first.height).toBeCloseTo(second.height, 0)
-      const inquiryTitle = metrics.getByText("Open inquiries", { exact: true }).getBoundingClientRect()
-      const reviewTitle = metrics.getByText("Reviews to answer", { exact: true }).getBoundingClientRect()
-      await expect(inquiryTitle.top).toBeCloseTo(reviewTitle.top, 0)
-      const inquiryValue = within(metrics.getByRole("button", { name: "Open inquiries" }))
-        .getByText("9", { exact: true })
-        .getBoundingClientRect()
-      const reviewValue = within(metrics.getByRole("button", { name: "Reviews to answer" }))
-        .getByText("4", { exact: true })
-        .getBoundingClientRect()
-      await expect(inquiryValue.top).toBeCloseTo(reviewValue.top, 0)
-      if (window.innerWidth >= 1280) {
-        await expect(completion.height).toBeCloseTo(first.height, 0)
-        await expect(
-          metrics.getByText("Public profile completion", { exact: true }).getBoundingClientRect().top,
-        ).toBeCloseTo(inquiryTitle.top, 0)
-        await expect(metrics.getByText("67%", { exact: true }).getBoundingClientRect().top).toBeCloseTo(
-          inquiryValue.top,
-          0,
-        )
-      }
-    }
-    await expect(first.height).toBeGreaterThanOrEqual(96)
-    await expect(second.height).toBeGreaterThanOrEqual(96)
-    if (window.innerWidth >= 1280) {
-      await expect(completion.width).toBeCloseTo(first.width, 0)
-      await expect(completion.top).toBeCloseTo(first.top, 0)
-      await expect(first.top).toBeCloseTo(second.top, 0)
-      await expect(first.left).toBeGreaterThanOrEqual(completion.right)
-      await expect(second.left).toBeGreaterThanOrEqual(first.right)
-    } else if (window.innerWidth >= 640) {
-      await expect(completion.width).toBeCloseTo(bounds.width, 0)
-      await expect(first.top).toBeGreaterThanOrEqual(completion.bottom)
-      await expect(first.top).toBeCloseTo(second.top, 0)
-      await expect(first.left).toBeCloseTo(bounds.left, 0)
-      await expect(second.left).toBeGreaterThanOrEqual(first.right)
-    } else {
-      await expect(completion.width).toBeCloseTo(bounds.width, 0)
-      await expect(first.width).toBeCloseTo(bounds.width, 0)
-      await expect(first.top).toBeGreaterThanOrEqual(completion.bottom)
-      await expect(second.top).toBeGreaterThanOrEqual(first.bottom)
-    }
-    await expect(args.onMetricSelect).not.toHaveBeenCalled()
-    await expect(canvas.getByRole("button", { name: /Profile views 284/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    )
-    const firstStage = canvas.getByRole("button", { name: /Impressions Not available/ })
-    firstStage.focus()
-    await userEvent.keyboard("{Enter}")
-    await expect(firstStage).toHaveFocus()
-    await expect(getComputedStyle(firstStage).outlineWidth).toBe("2px")
-    await expect(args.onMetricSelect).toHaveBeenCalledWith("impressions")
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
-  },
+  play: exerciseTopKpiScope,
 }
 
 export const PartialComparisonExplanation: Story = {
@@ -256,29 +267,31 @@ export const MetricSelection: Story = {
   },
 }
 
+const exerciseUniqueVisitors: NonNullable<Story["play"]> = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const visitors = canvas.getByRole("button", { name: /Unique visitors 200/ })
+  visitors.focus()
+  await userEvent.keyboard("{Enter}")
+  await expect(visitors).toHaveAttribute("aria-pressed", "true")
+  await expect(canvas.getByRole("heading", { level: 2, name: "Unique visitors" })).toBeVisible()
+  await userEvent.click(canvas.getByRole("button", { name: "About Unique visitors details" }))
+  const dialog = within(document.body).getByRole("dialog", { name: "About Unique visitors details" })
+  await expect(dialog).toHaveTextContent("Browser or device changes and cleared storage")
+  await expect(dialog).toHaveTextContent("consent-based browser recognition")
+  await expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+  await expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
+  await userEvent.keyboard("{Escape}")
+  await userEvent.click(canvas.getByRole("button", { name: "7 days" }))
+  await expect(canvas.getByRole("button", { name: /Unique visitors 200/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+}
+
 export const UniqueVisitors: Story = {
   render: (args) => <SelectionHarness {...args} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const visitors = canvas.getByRole("button", { name: /Unique visitors 200/ })
-    visitors.focus()
-    await userEvent.keyboard("{Enter}")
-    await expect(visitors).toHaveAttribute("aria-pressed", "true")
-    await expect(canvas.getByRole("heading", { level: 2, name: "Unique visitors" })).toBeVisible()
-    await userEvent.click(canvas.getByRole("button", { name: "About Unique visitors details" }))
-    const dialog = within(document.body).getByRole("dialog", { name: "About Unique visitors details" })
-    await expect(dialog).toHaveTextContent("Browser or device changes and cleared storage")
-    await expect(dialog).toHaveTextContent("consent-based browser recognition")
-    await expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
-    await expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
-    await userEvent.keyboard("{Escape}")
-    await userEvent.click(canvas.getByRole("button", { name: "7 days" }))
-    await expect(canvas.getByRole("button", { name: /Unique visitors 200/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    )
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
-  },
+  play: exerciseUniqueVisitors,
 }
 export const UniqueVisitors390: Story = {
   ...UniqueVisitors,
@@ -288,14 +301,22 @@ export const UniqueVisitors320: Story = {
   ...UniqueVisitors,
   globals: { viewport: { value: "mobile320Short" } },
 }
-export const UniqueVisitorsDark: Story = { ...UniqueVisitors, globals: { theme: "dark" } }
+export const UniqueVisitorsDark: Story = {
+  ...UniqueVisitors,
+  globals: { theme: "dark" },
+  play: inDarkTheme(exerciseUniqueVisitors),
+}
 export const UniqueVisitorsDark390: Story = {
   ...UniqueVisitors,
   globals: { theme: "dark", viewport: { value: "mobile390Tall" } },
+
+  play: inDarkTheme(exerciseUniqueVisitors, 390),
 }
 export const UniqueVisitorsDark320: Story = {
   ...UniqueVisitors,
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
+
+  play: inDarkTheme(exerciseUniqueVisitors, 320),
 }
 
 const impressionsReporting: ClinicDashboardReporting = {
@@ -310,40 +331,50 @@ const impressionsReporting: ClinicDashboardReporting = {
   },
 }
 
+const exerciseImpressions: NonNullable<Story["play"]> = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const impressions = canvas.getByRole("button", { name: "Impressions 600" })
+  impressions.focus()
+  await userEvent.keyboard("{Enter}")
+  await expect(impressions).toHaveAttribute("aria-pressed", "true")
+  await expect(canvas.getByRole("heading", { level: 2, name: "Impressions" })).toBeVisible()
+  await expect(canvas.getByText("+20% compared with the previous period")).toBeVisible()
+  await userEvent.click(canvas.getByRole("button", { name: "About Impressions details" }))
+  const dialog = within(document.body).getByRole("dialog", { name: "About Impressions details" })
+  await expect(dialog).toHaveTextContent("active browser window")
+  await expect(dialog).toHaveTextContent("once per result view")
+  await expect(dialog).toHaveTextContent("No minimum duration or percentage")
+  await expect(dialog).toHaveTextContent("Arrows show order, not conversion rates")
+  await expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+  await expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
+  await userEvent.keyboard("{Escape}")
+  await userEvent.click(canvas.getByRole("button", { name: "7 days" }))
+  await expect(impressions).toHaveAttribute("aria-pressed", "true")
+  await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+}
+
 export const Impressions: Story = {
   render: (args) => <SelectionHarness {...args} reporting={impressionsReporting} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const impressions = canvas.getByRole("button", { name: "Impressions 600" })
-    impressions.focus()
-    await userEvent.keyboard("{Enter}")
-    await expect(impressions).toHaveAttribute("aria-pressed", "true")
-    await expect(canvas.getByRole("heading", { level: 2, name: "Impressions" })).toBeVisible()
-    await expect(canvas.getByText("+20% compared with the previous period")).toBeVisible()
-    await userEvent.click(canvas.getByRole("button", { name: "About Impressions details" }))
-    const dialog = within(document.body).getByRole("dialog", { name: "About Impressions details" })
-    await expect(dialog).toHaveTextContent("active browser window")
-    await expect(dialog).toHaveTextContent("once per result view")
-    await expect(dialog).toHaveTextContent("No minimum duration or percentage")
-    await expect(dialog).toHaveTextContent("Arrows show order, not conversion rates")
-    await expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
-    await expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
-    await userEvent.keyboard("{Escape}")
-    await userEvent.click(canvas.getByRole("button", { name: "7 days" }))
-    await expect(impressions).toHaveAttribute("aria-pressed", "true")
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
-  },
+  play: exerciseImpressions,
 }
 export const Impressions390: Story = { ...Impressions, globals: { viewport: { value: "mobile390Tall" } } }
 export const Impressions320: Story = { ...Impressions, globals: { viewport: { value: "mobile320Short" } } }
-export const ImpressionsDark: Story = { ...Impressions, globals: { theme: "dark" } }
+export const ImpressionsDark: Story = {
+  ...Impressions,
+  globals: { theme: "dark" },
+  play: inDarkTheme(exerciseImpressions),
+}
 export const ImpressionsDark390: Story = {
   ...Impressions,
   globals: { theme: "dark", viewport: { value: "mobile390Tall" } },
+
+  play: inDarkTheme(exerciseImpressions, 390),
 }
 export const ImpressionsDark320: Story = {
   ...Impressions,
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
+
+  play: inDarkTheme(exerciseImpressions, 320),
 }
 
 export const ImpressionsPartialCoverage: Story = {
@@ -416,6 +447,24 @@ export const ReportingUnavailable: Story = {
   },
 }
 
+const exerciseProfileUnavailable: NonNullable<Story["play"]> = async ({ args, canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.queryByRole("list", { name: "Profile tasks" })).not.toBeInTheDocument()
+  await expect(canvas.getByRole("heading", { name: "Profile progress unavailable" })).toBeVisible()
+  await expect(canvas.getAllByText("284").length).toBeGreaterThan(0)
+  const metrics = within(canvas.getByRole("region", { name: "Dashboard metrics" }))
+  await expect(metrics.getByText("Not available", { exact: true })).toBeVisible()
+  await expect(metrics.getByRole("button", { name: "Open inquiries" })).toBeVisible()
+  await expect(metrics.getByRole("button", { name: "Reviews to answer" })).toBeVisible()
+  const message = within(canvas.getByRole("alert")).getByText(dashboardProfileProgressError.message)
+  await expect(message).toBeVisible()
+  await expect(message.scrollWidth).toBeLessThanOrEqual(message.clientWidth)
+  await expect(message.scrollHeight).toBeLessThanOrEqual(message.clientHeight)
+  await userEvent.click(canvas.getByRole("button", { name: "Retry" }))
+  await expect(args.onProfileProgressRetry).toHaveBeenCalledOnce()
+  await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+}
+
 export const ProfileUnavailable: Story = {
   globals: { viewport: { value: "desktop1440" } },
   args: {
@@ -427,19 +476,7 @@ export const ProfileUnavailable: Story = {
       selectedMetricId: "profileViews",
     }),
   },
-  play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole("list", { name: "Profile tasks" })).not.toBeInTheDocument()
-    await expect(canvas.getByRole("heading", { name: "Profile progress unavailable" })).toBeVisible()
-    await expect(canvas.getAllByText("284").length).toBeGreaterThan(0)
-    const metrics = within(canvas.getByRole("region", { name: "Dashboard metrics" }))
-    await expect(metrics.getByText("Not available", { exact: true })).toBeVisible()
-    await expect(metrics.getByRole("button", { name: "Open inquiries" })).toBeVisible()
-    await expect(metrics.getByRole("button", { name: "Reviews to answer" })).toBeVisible()
-    await userEvent.click(canvas.getByRole("button", { name: "Retry" }))
-    await expect(args.onProfileProgressRetry).toHaveBeenCalledOnce()
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
-  },
+  play: exerciseProfileUnavailable,
 }
 
 export const NarrowViewport: Story = {
@@ -464,7 +501,11 @@ export const DesktopLayout: Story = {
   },
 }
 
-export const DarkOverview: Story = { ...Available, globals: { theme: "dark" } }
+export const DarkOverview: Story = {
+  ...Available,
+  globals: { theme: "dark" },
+  play: inDarkTheme(exerciseAvailable),
+}
 export const DraftTasks: Story = {
   args: {
     model: createDashboardOverview({
@@ -528,20 +569,28 @@ export const AnalyticsUnavailable: Story = {
 export const TopKpiDark1440: Story = {
   ...TopKpiScope,
   globals: { theme: "dark", viewport: { value: "desktop1440" } },
+
+  play: inDarkTheme(exerciseTopKpiScope, 1440),
 }
 export const TopKpi390: Story = { ...TopKpiScope, globals: { viewport: { value: "mobile390Tall" } } }
 export const TopKpiDark390: Story = {
   ...TopKpiScope,
   globals: { theme: "dark", viewport: { value: "mobile390Tall" } },
+
+  play: inDarkTheme(exerciseTopKpiScope, 390),
 }
 export const TopKpi320: Story = { ...TopKpiScope, globals: { viewport: { value: "mobile320Short" } } }
 export const TopKpiDark320: Story = {
   ...TopKpiScope,
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
+
+  play: inDarkTheme(exerciseTopKpiScope, 320),
 }
 export const ProfileUnavailableDark1440: Story = {
   ...ProfileUnavailable,
   globals: { theme: "dark", viewport: { value: "desktop1440" } },
+
+  play: inDarkTheme(exerciseProfileUnavailable, 1440),
 }
 export const ProfileUnavailable390: Story = {
   ...ProfileUnavailable,
@@ -550,6 +599,8 @@ export const ProfileUnavailable390: Story = {
 export const ProfileUnavailableDark390: Story = {
   ...ProfileUnavailable,
   globals: { theme: "dark", viewport: { value: "mobile390Tall" } },
+
+  play: inDarkTheme(exerciseProfileUnavailable, 390),
 }
 export const ProfileUnavailable320: Story = {
   ...ProfileUnavailable,
@@ -558,6 +609,8 @@ export const ProfileUnavailable320: Story = {
 export const ProfileUnavailableDark320: Story = {
   ...ProfileUnavailable,
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
+
+  play: inDarkTheme(exerciseProfileUnavailable, 320),
 }
 
 export const TopKpiTablet768: Story = {
@@ -567,6 +620,8 @@ export const TopKpiTablet768: Story = {
 export const TopKpiDark768: Story = {
   ...TopKpiScope,
   globals: { theme: "dark", viewport: { value: "tablet768" } },
+
+  play: inDarkTheme(exerciseTopKpiScope, 768),
 }
 export const TopKpiTablet1279: Story = {
   ...TopKpiScope,

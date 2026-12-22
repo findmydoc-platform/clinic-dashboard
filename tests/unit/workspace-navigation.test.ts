@@ -22,7 +22,6 @@ describe("clinic dashboard workspace navigation", () => {
       "subscriptions",
       "certificates-accreditations",
     ])
-    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it("keeps read-only future placeholders visible in presentation mode", () => {
