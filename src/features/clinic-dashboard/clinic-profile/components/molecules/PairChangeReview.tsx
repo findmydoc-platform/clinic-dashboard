@@ -27,6 +27,9 @@ export function PairChangeReview({ result, description, onCancel, onConfirm, isB
       open
       role="alertdialog"
       title={titles[result.code]}
+      description={
+        preview ? `${description} Additional deactivations: ${preview.affected.length}.` : description
+      }
       initialFocusRef={cancel}
       triggerRef={trigger}
       onOpenChange={(open) => {
@@ -69,7 +72,7 @@ export function PairChangeReview({ result, description, onCancel, onConfirm, isB
                 The assignments changed. Nothing was saved. Review the updated list before confirming.
               </p>
             ) : null}
-            <p>{description}</p>
+
             {preview?.affected.length ? (
               <>
                 <p>These entries would also become inactive:</p>

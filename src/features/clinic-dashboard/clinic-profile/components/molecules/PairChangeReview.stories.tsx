@@ -28,6 +28,9 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const BothEntries: Story = {
   play: async ({ canvasElement, args }) => {
+    await expect(within(canvasElement).getByRole("alertdialog")).toHaveAccessibleDescription(
+      /Additional deactivations: 2/,
+    )
     const dialog = within(within(canvasElement).getByRole("alertdialog"))
     await expect(dialog.getAllByRole("listitem")).toHaveLength(2)
     await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus()

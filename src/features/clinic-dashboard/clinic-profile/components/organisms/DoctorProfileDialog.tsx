@@ -227,6 +227,7 @@ export function DoctorProfileDialog({
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string>()
   const imagePreviewUrlRef = useRef<string | undefined>(undefined)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const activationControl = useRef<HTMLButtonElement>(null)
   const initialFocusRef = useRef<HTMLSelectElement>(null)
   const validationErrors = getDoctorProfileDraftErrors(draft, persistedDoctor)
   const specialtyErrorTarget = validationErrors.specialties ? specialtyValidationTarget(draft) : undefined
@@ -388,12 +389,14 @@ export function DoctorProfileDialog({
           onPairApplied?.()
         },
         onCancel: () => {
+          cancelDeparture()
           updateDraft({ active: true })
         },
       })
       return
     }
     if (Object.keys(validationErrors).length > 0) {
+      cancelDeparture()
       pendingValidationFocus.current = true
       setValidationAttempts((attempts) => attempts + 1)
       setStatusMessage("")
@@ -408,6 +411,7 @@ export function DoctorProfileDialog({
       if (!mounted.current) return
     } catch {
       if (!mounted.current) return
+      cancelDeparture()
       setStatusMessage("The doctor could not be saved. Check your connection and try again.")
       setSaveState("idle")
       return
@@ -429,6 +433,7 @@ export function DoctorProfileDialog({
       finishDeparture()
       return
     }
+    cancelDeparture()
     setStatusMessage(saveFailureMessage(result, medicalSpecialties))
   }
 
@@ -558,6 +563,7 @@ export function DoctorProfileDialog({
 
           <button
             disabled={Boolean(persistedDoctor?.active && !onChangePair)}
+            ref={activationControl}
             id="doctor-activation"
             aria-invalid={Boolean(showValidation && validationErrors.active)}
             aria-describedby="doctor-activation-hint"
@@ -574,7 +580,9 @@ export function DoctorProfileDialog({
                 id="doctor-activation-hint"
                 className="mt-1 block text-xs leading-5 text-[var(--foreground)]"
               >
-                {persistedDoctor?.active && !onChangePair ? (
+                {draft.activationPending && draft.active && !persistedDoctor?.active ? (
+                  "Saved as inactive. Activation is pending until all changes succeed."
+                ) : persistedDoctor?.active && !onChangePair ? (
                   "Deactivation requires treatment editing access and available assignments."
                 ) : showValidation && validationErrors.active ? (
                   <strong role="alert">{validationErrors.active}</strong>
@@ -921,7 +929,11 @@ export function DoctorProfileDialog({
           </div>
           {treatmentOptions ? (
             <DoctorTreatmentAssignments
-              options={treatmentOptions}
+              options={
+                initialDoctor && !persistedDoctor?.treatments
+                  ? { status: "temporarily-unavailable" }
+                  : treatmentOptions
+              }
               assigned={persistedDoctor?.treatments ?? []}
               hasPendingChanges={isDirty}
               onUnlink={
@@ -951,7 +963,9 @@ export function DoctorProfileDialog({
   return (
     <>
       {editor}
-      {pair.dialog ? <PairChangeReview {...pair.dialog} /> : null}
+      {pair.dialog ? (
+        <PairChangeReview {...pair.dialog} trigger={deactivating ? activationControl : pair.dialog.trigger} />
+      ) : null}
     </>
   )
 }

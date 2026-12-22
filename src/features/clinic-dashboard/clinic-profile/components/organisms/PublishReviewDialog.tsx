@@ -32,7 +32,7 @@ const sectionLabels = {
 
 function StructuredDiff({ change }: Readonly<{ change: ClinicProfileChange }>) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 wrap-anywhere whitespace-pre-wrap">
       <del className="rounded-sm bg-[var(--surface)] px-0.5 text-[color-mix(in_srgb,var(--foreground)_52%,var(--muted-foreground))] decoration-2">
         <span className="sr-only">Removed: </span>
         {change.before || "Not provided"}

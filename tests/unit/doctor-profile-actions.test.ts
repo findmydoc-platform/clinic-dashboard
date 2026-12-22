@@ -347,4 +347,60 @@ describe("Doctor profile mutations", () => {
     expect(invalidUpstreamInput.status).toBe(400)
     await expect(invalidUpstreamInput.json()).resolves.toEqual({ code: "INVALID_INPUT" })
   })
+
+  it("refuses assignment and pair changes for the authenticated clinic with view capabilities only", async () => {
+    const bootstrap = await import("@/features/clinic-dashboard/auth/server/payload-bootstrap")
+    const source = vi.spyOn(bootstrap, "fetchClinicDashboardBootstrap").mockResolvedValue({
+      status: "approved",
+      context: {
+        schemaVersion: "clinic-scope-v1",
+        principal: {
+          id: "controlled-clinic-staff",
+          displayName: "Alex Morgan",
+          email: "clinic-staff@example.com",
+        },
+        status: "approved",
+        clinics: [
+          {
+            id: "controlled-clinic",
+            name: "Controlled Clinic",
+            capabilities: ["clinic-profile:view", "clinic-treatments:view"],
+          },
+        ],
+      },
+    })
+    try {
+      const base = "/api/dashboard/clinics/controlled-clinic/"
+      const assignment = await handleDoctorTreatmentAssignment(
+        jsonRequest(base + "doctors/doctor-1/treatments", {
+          assignments: [{ offeringId: "offer-1", specializationLevel: "specialist" }],
+        }),
+        "doctor-1",
+        createProvider,
+      )
+      const change = await handlePairChange(
+        jsonRequest(base + "doctor-treatments/change", {
+          change: { kind: "deactivateDoctor", doctorId: "doctor-1" },
+        }),
+        createProvider,
+      )
+      for (const response of [assignment, change]) {
+        expect(response.status).toBe(403)
+        expectPrivate(response)
+      }
+      expect(source).toHaveBeenCalledTimes(2)
+      expect(createProvider).not.toHaveBeenCalled()
+    } finally {
+      source.mockRestore()
+    }
+  })
+})
+
+it("accepts the authenticated clinic identifier alphabet in assignment and pair responses", async () => {
+  const { doctorTreatmentSnapshot, pairApplied } =
+    await import("@/features/clinic-dashboard/clinic-profile/model/doctor-treatment-contract")
+  const clinicId = "clinic.region~2"
+  expect(doctorTreatmentSnapshot.safeParse({ clinicId, assignments: [] }).success).toBe(true)
+  expect(pairApplied.safeParse({ clinicId, status: "applied" }).success).toBe(true)
+  expect(pairApplied.safeParse({ clinicId: "a".repeat(101), status: "applied" }).success).toBe(false)
 })

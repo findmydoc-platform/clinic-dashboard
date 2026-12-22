@@ -80,6 +80,7 @@ export function DoctorTreatmentAssignments({
                 </div>
                 {onUnlink && offer && options.canAssign ? (
                   <Button
+                    className="min-h-11"
                     aria-label={`Unlink ${offer.treatment.name}`}
                     disabled={hasPendingChanges}
                     onClick={() => onUnlink(id, offeringId, offer.treatment.name)}
@@ -148,6 +149,7 @@ export function DoctorTreatmentAssignments({
                     aria-invalid={invalidLevel || undefined}
                     className="min-w-0 aria-[invalid=true]:scroll-mb-16"
                     disabled={!row.offeringId}
+                    ref={focusNewControl}
                     id={levelId}
                     onValueChange={(value) =>
                       change({
@@ -168,8 +170,14 @@ export function DoctorTreatmentAssignments({
                 <Button
                   aria-label={`Discard treatment row ${index + 1}`}
                   onClick={() => {
-                    nextFocus.current = "add-doctor-treatment"
-                    onChange(pending.filter(({ clientId }) => row.clientId !== clientId))
+                    const remaining = pending.filter(({ clientId }) => row.clientId !== clientId)
+                    const incompleteRow = remaining.find(
+                      (item) => !item.offeringId || !item.specializationLevel,
+                    )
+                    nextFocus.current = incompleteRow
+                      ? `doctor-treatment-${incompleteRow.offeringId ? "level-" : ""}${incompleteRow.clientId}`
+                      : "add-doctor-treatment"
+                    onChange(remaining)
                   }}
                   size="icon"
                   variant="ghost"
@@ -192,7 +200,7 @@ export function DoctorTreatmentAssignments({
             <p className="text-xs leading-5">Assigning offers keeps both publication settings unchanged.</p>
           ) : null}
           <Button
-            className="px-1 text-[var(--primary)] hover:text-[var(--primary)]"
+            className="min-h-11 px-1 text-[var(--primary)] hover:text-[var(--primary)]"
             disabled={!available || incomplete || pending.length >= doctorTreatmentBatchLimit}
             id="add-doctor-treatment"
             onClick={() => {

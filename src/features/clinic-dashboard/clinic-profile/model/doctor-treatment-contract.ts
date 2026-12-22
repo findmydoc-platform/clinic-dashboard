@@ -1,3 +1,4 @@
+import { clinicScopeId } from "@/lib/clinic-scope-id"
 import { z } from "zod"
 import { doctorTreatmentBatchLimit, doctorTreatmentLevels } from "./doctor-profile"
 
@@ -18,7 +19,7 @@ export const doctorTreatmentRequest = z.strictObject({
 export const doctorTreatmentAssignments = z.array(input.extend({ id }))
 
 export const doctorTreatmentSnapshot = z.strictObject({
-  clinicId: id,
+  clinicId: clinicScopeId,
   assignments: z.array(input.extend({ doctorId: id, id })),
 })
 
@@ -35,7 +36,7 @@ export const pairRequest = z.strictObject({
   ]),
   confirmation: confirmation.optional(),
 })
-export const pairApplied = z.strictObject({ clinicId: id, status: z.literal("applied") })
+export const pairApplied = z.strictObject({ clinicId: clinicScopeId, status: z.literal("applied") })
 export const pairRefusal = z.union([
   z.strictObject({ code: z.enum(["LAST_PAIR_REQUIRED", "PAIR_CONFLICT"]) }),
   z.strictObject({

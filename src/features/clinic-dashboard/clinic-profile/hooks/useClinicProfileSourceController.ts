@@ -204,12 +204,22 @@ export function useClinicProfileSourceController({
     setMode("edit")
   }, [snapshot])
 
-  const updateDraft = useCallback((update: (current: ClinicProfileDraftInput) => ClinicProfileDraftInput) => {
-    setWorkingDraft((current) => (current ? update(current) : current))
-    setStatusMessage("")
-    setValidationErrors({})
-    setUnresolvedPublish(undefined)
-  }, [])
+  const updateDraft = useCallback(
+    (update: (current: ClinicProfileDraftInput) => ClinicProfileDraftInput) => {
+      if (operation !== "idle") return
+      setWorkingDraft((current) => (current ? update(current) : current))
+      setStatusMessage("")
+      setValidationErrors({})
+      setUnresolvedPublish(undefined)
+    },
+    [operation],
+  )
+  const openDialog = useCallback(
+    (value: ClinicProfileSourceDialog) => {
+      if (!value || operation === "idle") setDialog(value)
+    },
+    [operation],
+  )
 
   const changeName = useCallback(
     (name: string) => updateDraft((current) => ({ ...current, name })),
@@ -772,7 +782,7 @@ export function useClinicProfileSourceController({
       saveOpeningHours,
       saveVisitInformation,
       setConfirmation,
-      setDialog,
+      setDialog: openDialog,
       setMode,
       startEditing,
     },

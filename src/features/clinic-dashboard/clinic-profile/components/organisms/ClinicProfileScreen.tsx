@@ -367,7 +367,7 @@ export function ClinicProfileScreen({
           <ClinicProfileDetails
             address={model.source.displayFields.address}
             errors={model.source.validationErrors}
-            isEditing={model.source.mode === "edit"}
+            isEditing={model.source.mode === "edit" && !sourceBusy}
             onAddressEdit={actions.onAddressEdit}
             onOpeningHoursEdit={actions.onOpeningHoursEdit}
             onVisitEdit={actions.onVisitEdit}

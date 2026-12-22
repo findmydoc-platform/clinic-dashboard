@@ -16,6 +16,7 @@ export const doctorDirectoryFixture = {
       firstName: "Sarah",
       gender: "female",
       id: "doctor-sarah-schmidt",
+      treatments: [],
       image: {
         alt: "Portrait of Dr Sarah Schmidt",
         id: "media-sarah-schmidt",
@@ -45,6 +46,7 @@ export const doctorDirectoryFixture = {
       firstName: "Noah",
       gender: "male",
       id: "doctor-noah-williams",
+      treatments: [],
       languages: ["english"],
       lastName: "Williams",
       qualifications: ["MD"],
