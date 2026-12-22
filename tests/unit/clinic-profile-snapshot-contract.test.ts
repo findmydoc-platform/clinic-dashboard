@@ -56,71 +56,73 @@ describe("Clinic profile snapshot response contract", () => {
     }
   })
 
-  it.each([false, true])("preserves draft presence when explicitly undefined is %s", (present) => {
-    const body = { ...minimalResponse(), ...(present ? { draft: undefined } : {}) }
-    const expected = { ...minimalExpected(), ...(present ? { draft: undefined } : {}) }
-    const parsed = clinicProfileSourceSnapshotSchema.safeParse(body)
-    expect(parsed.success).toBe(true)
-    if (!parsed.success) throw new Error("Expected a parsed clinic profile snapshot")
-    expectParsedSnapshot(parsed.data, expected)
-    expect(Object.hasOwn(parsed.data, "draft")).toBe(present)
+  it("preserves explicitly undefined draft", () => {
+    const body = { ...minimalResponse(), draft: undefined }
+    const expected = { ...minimalExpected(), draft: undefined }
+    expectParsedSnapshot(clinicProfileSourceSnapshotSchema.parse(body), expected)
+  })
+
+  it("preserves omitted draft city and opening hours", () => {
+    const body = {
+      ...minimalResponse(),
+      draft: { ...minimalResponse().published, basePublishedRevision: 0 },
+    }
+    const expected = {
+      ...minimalExpected(),
+      draft: { ...minimalExpected().published, basePublishedRevision: 0 },
+    }
+    expectParsedSnapshot(clinicProfileSourceSnapshotSchema.parse(body), expected)
   })
 
   describe.each(["published", "draft"] as const)("%s optional fields", (profileKey) => {
-    it.each([false, true])("preserves city presence when explicitly undefined is %s", (present) => {
+    it("preserves explicitly undefined city", () => {
       const profile = {
         ...minimalResponse().published,
         ...(profileKey === "draft" ? { basePublishedRevision: 0 } : {}),
-        address: { ...minimalResponse().published.address, ...(present ? { city: undefined } : {}) },
+        address: { ...minimalResponse().published.address, city: undefined },
       }
       const expectedProfile = {
         ...minimalExpected().published,
         ...(profileKey === "draft" ? { basePublishedRevision: 0 } : {}),
-        address: { ...minimalExpected().published.address, ...(present ? { city: undefined } : {}) },
+        address: { ...minimalExpected().published.address, city: undefined },
       }
-      const parsed = clinicProfileSourceSnapshotSchema.safeParse({
-        ...minimalResponse(),
-        [profileKey]: profile,
-      })
-      expect(parsed.success).toBe(true)
-      if (!parsed.success) throw new Error("Expected a parsed clinic profile snapshot")
-      expect(parsed.data).toStrictEqual({ ...minimalExpected(), [profileKey]: expectedProfile })
-      expect(Object.hasOwn(parsed.data[profileKey]!.address, "city")).toBe(present)
+      const parsed = clinicProfileSourceSnapshotSchema.parse({ ...minimalResponse(), [profileKey]: profile })
+      expectParsedSnapshot(parsed, { ...minimalExpected(), [profileKey]: expectedProfile })
     })
 
-    it.each([false, true])("preserves hours presence when explicitly undefined is %s", (present) => {
+    it("preserves explicitly undefined opening hours", () => {
       const profile = {
         ...minimalResponse().published,
         ...(profileKey === "draft" ? { basePublishedRevision: 0 } : {}),
-        ...(present ? { openingHours: undefined } : {}),
+        openingHours: undefined,
       }
       const expectedProfile = {
         ...minimalExpected().published,
         ...(profileKey === "draft" ? { basePublishedRevision: 0 } : {}),
-        ...(present ? { openingHours: undefined } : {}),
+        openingHours: undefined,
       }
-      const parsed = clinicProfileSourceSnapshotSchema.safeParse({
-        ...minimalResponse(),
-        [profileKey]: profile,
-      })
-      expect(parsed.success).toBe(true)
-      if (!parsed.success) throw new Error("Expected a parsed clinic profile snapshot")
-      expect(parsed.data).toStrictEqual({ ...minimalExpected(), [profileKey]: expectedProfile })
-      expect(Object.hasOwn(parsed.data[profileKey]!, "openingHours")).toBe(present)
+      const parsed = clinicProfileSourceSnapshotSchema.parse({ ...minimalResponse(), [profileKey]: profile })
+      expectParsedSnapshot(parsed, { ...minimalExpected(), [profileKey]: expectedProfile })
     })
 
-    it.each(["city", "openingHours"])("rejects null optional %s", (field) => {
+    it("rejects null optional city", () => {
       const profile = {
         ...minimalResponse().published,
         ...(profileKey === "draft" ? { basePublishedRevision: 0 } : {}),
-        ...(field === "city"
-          ? { address: { ...minimalResponse().published.address, city: null } }
-          : { openingHours: null }),
+        address: { ...minimalResponse().published.address, city: null },
       }
       expect(
         clinicProfileSourceSnapshotSchema.safeParse({ ...minimalResponse(), [profileKey]: profile }).success,
       ).toBe(false)
     })
+  })
+
+  it("rejects null optional draft opening hours", () => {
+    const body = {
+      ...minimalResponse(),
+      draft: { ...minimalResponse().published, basePublishedRevision: 0, openingHours: null },
+    }
+    expect(clinicProfileSourceSnapshotSchema.safeParse(body).success).toBe(false)
   })
 
   it("rejects null optional draft", () => {

@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises"
-import type { TestInfo } from "@playwright/test"
+import type { Route, TestInfo } from "@playwright/test"
 import { expect, test, type Page } from "../fixtures/controlled-profile-scenario"
 
 const first = "controlled-clinic"
@@ -144,20 +144,11 @@ test("a delayed upload cannot populate the next clinic after browser navigation"
   await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
   await signIn(page)
   await openEditor(page)
-  let received!: () => void
-  let release!: () => void
-  const pending = new Promise<void>((resolve) => {
-    received = resolve
+  let receive!: (route: Route) => void
+  const intercepted = new Promise<Route>((resolve) => {
+    receive = resolve
   })
-  const held = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await page.route(`**/api/dashboard/clinics/${first}/gallery/media`, async (route) => {
-    const response = await route.fetch()
-    received()
-    await held
-    await route.fulfill({ response }).catch(() => undefined)
-  })
+  await page.route(`**/api/dashboard/clinics/${first}/gallery/media`, receive, { times: 1 })
   await page
     .getByRole("region", { name: "Manage gallery" })
     .getByRole("button", { name: "Add images" })
@@ -167,17 +158,33 @@ test("a delayed upload cannot populate the next clinic after browser navigation"
     .getByRole("dialog", { name: "Add images" })
     .locator('input[type="file"]')
     .setInputFiles({ buffer: png, mimeType: "image/png", name: "delayed.png" })
-  await pending
-  try {
-    page.once("dialog", (dialog) => void dialog.accept())
-    await page.goto(`/clinics/${second}?section=profile`)
-  } finally {
-    release()
-  }
+  const route = await intercepted
+  const request = route.request()
+  const finished = Promise.race([
+    page.waitForEvent("requestfinished", (finished) => finished === request).then(() => "delivered"),
+    page
+      .waitForEvent("requestfailed", (failed) => failed === request)
+      .then((failed) => failed.failure()?.errorText),
+  ])
+  const response = await route.fetch()
+  expect(response.status()).toBe(201)
+  page.once("dialog", (dialog) => void dialog.accept())
+  await page.goto(`/clinics/${second}?section=profile`)
   await expect(page).toHaveURL(new RegExp(`/clinics/${second}\\?section=profile$`))
+  const [fulfillment] = await Promise.allSettled([route.fulfill({ response })])
+  const outcome = await finished
+  if (outcome === "delivered") {
+    expect(fulfillment.status).toBe("fulfilled")
+  } else {
+    expect(outcome).toBe("net::ERR_ABORTED")
+    test.info().annotations.push({
+      type: "request canceled",
+      description: "The browser canceled the held request before delivery.",
+    })
+  }
   await openEditor(page)
   await expect(
-    page.getByRole("region", { name: "Manage gallery" }).getByRole("button", { name: /Edit image.*delayed/ }),
+    page.getByRole("region", { name: "Manage gallery" }).getByRole("button", { name: /^Edit image/ }),
   ).toHaveCount(0)
 })
 

@@ -183,7 +183,17 @@ describe("clinic dashboard reporting BFF", () => {
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toMatchObject({
-      metrics: { uniqueVisitors: { current: { state: "source_unavailable", value: null } } },
+      metrics: {
+        uniqueVisitors: {
+          current: { state: "source_unavailable", value: null },
+          comparison: {
+            state: "partial_coverage",
+            value: null,
+            absoluteDelta: null,
+            relativeDeltaPercent: null,
+          },
+        },
+      },
     })
     expectPrivate(response)
   })

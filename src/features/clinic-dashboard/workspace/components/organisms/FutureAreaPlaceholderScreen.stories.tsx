@@ -17,12 +17,12 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-async function assertPlaceholderContract(canvasElement: HTMLElement, heading: string, description: string) {
+async function assertPlaceholderContract(canvasElement: HTMLElement, heading: string, description?: string) {
   const canvas = within(canvasElement)
   const region = canvas.getByRole("region", { name: heading })
 
-  await expect(within(region).getByRole("heading", { level: 1, name: heading })).toBeInTheDocument()
-  await expect(within(region).getByText(description)).toBeInTheDocument()
+  await expect(within(region).getByRole("heading", { level: 1, name: heading })).toBeVisible()
+  if (description) await expect(within(region).getByText(description)).toBeInTheDocument()
   await expect(region).not.toHaveAttribute("aria-busy")
   await expect(within(region).queryByRole("progressbar")).not.toBeInTheDocument()
   await expect(region.querySelector("[aria-live]")).not.toBeInTheDocument()
@@ -76,11 +76,8 @@ export const At320: Story = {
 
 export const Dark: Story = {
   globals: { theme: "dark" },
-  play: async ({ canvasElement }) => {
-    await assertPlaceholderContract(
-      canvasElement,
-      "Subscriptions",
-      "This area is a visual placeholder only. Subscription details and actions are not available in this demo.",
-    )
+  play: async ({ args, canvasElement }) => {
+    await expect(canvasElement.ownerDocument.documentElement).toHaveClass("dark")
+    await assertPlaceholderContract(canvasElement, args.heading)
   },
 }

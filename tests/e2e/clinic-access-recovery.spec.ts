@@ -176,6 +176,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Open navigation" }).click()
     await page.getByRole("button", { name: "Inquiries", exact: true }).click()
     await page.getByRole("button", { name: /Lukas Weber/ }).click()
+    await page.getByRole("button", { name: "Reply to patient", exact: true }).click()
     await page.getByRole("textbox", { name: "Reply to patient" }).fill("Synthetic privately retained draft")
     await page.route("**/api/dashboard/clinics/controlled-clinic/inquiries/messages", (route) =>
       route.fulfill({
@@ -184,7 +185,14 @@ for (const theme of ["light", "dark"] as const) {
         body: JSON.stringify({ error: { code: "access-denied" } }),
       }),
     )
+    const deniedReply = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/dashboard/clinics/controlled-clinic/inquiries/messages" &&
+        response.request().method() === "POST",
+    )
     await page.getByRole("button", { name: "Send reply" }).click()
+    expect((await deniedReply).status()).toBe(403)
+    await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /light/)
     const heading = page.getByRole("heading", { name: "Clinic access has changed" })
     await expect(heading).toBeFocused()
     await expect(page.getByRole("button", { name: "Open Second Controlled Clinic" })).toBeVisible()

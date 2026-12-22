@@ -452,6 +452,7 @@ for (const theme of ["light", "dark"] as const) {
     })
     await page.setViewportSize({ width: 375, height: 844 })
     await signIn(page)
+    await expect(page).toHaveURL(/\/clinics\/controlled-clinic(?:\?|$)/u)
     if (theme === "dark") {
       await page.getByRole("button", { name: "Open account menu for Alex Morgan" }).click()
       await page.getByRole("menuitemcheckbox", { name: "Dark mode" }).click()

@@ -258,7 +258,9 @@ export const PublishReviewReturnsFocus: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await userEvent.click(page.getByRole("button", { name: "Review & publish" }))
-    await expect(page.getByRole("dialog", { name: "Review and publish" })).toBeVisible()
+    const dialog = page.getByRole("dialog", { name: "Review and publish" })
+    await expect(dialog).toBeVisible()
+    await waitFor(() => expect(dialog.contains(dialog.ownerDocument.activeElement)).toBe(true))
     await userEvent.keyboard("{Escape}")
     await waitFor(() =>
       expect(page.queryByRole("dialog", { name: "Review and publish" })).not.toBeInTheDocument(),

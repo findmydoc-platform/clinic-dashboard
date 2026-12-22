@@ -69,4 +69,23 @@ export const Stale: Story = {
     expect(main).toHaveFocus()
   },
 }
-export const StaleDark: Story = { ...Stale, globals: { theme: "dark" } }
+export const StaleDark: Story = {
+  ...Stale,
+  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(document.documentElement).toHaveClass("dark")
+    const main = canvas.getByRole("button", { name: "Reviews to answer" })
+    const retry = canvas.getByRole("button", { name: "Retry Reviews to answer" })
+    expect(retry).toHaveAccessibleDescription("Update failed. Showing previous values.")
+    const status = canvas.getByRole("status")
+    await expect(status).toBeVisible()
+    await expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth)
+    await expect(status.scrollHeight).toBeLessThanOrEqual(status.clientHeight)
+    expect(retry).toBeVisible()
+    retry.focus()
+    expect(retry).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+    expect(main).toHaveFocus()
+  },
+}

@@ -32,6 +32,14 @@ export const ManagementEntry: Story = {
 }
 
 export const DarkTheme: Story = {
-  ...ManagementEntry,
+  args: defaultArgs,
+  play: async ({ canvasElement }) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole("heading", { level: 2, name: "Reviews" })).toBeVisible()
+    await expect(canvas.getByText("(1,248 total reviews)")).toBeVisible()
+    await expect(canvas.getByText("1 response pending")).toBeVisible()
+    await expect(canvas.getByRole("button", { name: "View reviews" })).toBeVisible()
+  },
   globals: { theme: "dark" },
 }

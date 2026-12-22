@@ -77,52 +77,59 @@ function SilentRefreshHarness(args: React.ComponentProps<typeof ClinicDashboardW
   )
 }
 
+async function verifyHeldRefresh(
+  { canvasElement }: Parameters<NonNullable<Story["play"]>>[0],
+  repeat = true,
+) {
+  const canvas = within(canvasElement)
+  const inquiry = canvas.getByRole("button", { name: "Open inquiries" })
+  const review = canvas.getByRole("button", { name: "Reviews to answer" })
+  expect(await within(inquiry).findByText("5")).toBeVisible()
+  expect(await within(review).findByText("4")).toBeVisible()
+  await document.fonts.ready
+  const measure = () => {
+    const funnel = canvasElement.querySelector<HTMLElement>("[data-dashboard-funnel]")!
+    return [
+      inquiry.parentElement!,
+      review.parentElement!,
+      within(inquiry).getByText("5"),
+      within(review).getByText("4"),
+      within(inquiry).getByText("View open inquiries"),
+      within(review).getByText("View published reviews"),
+      funnel,
+    ].map((element) => {
+      const rect = element.getBoundingClientRect()
+      return {
+        top: rect.top + window.scrollY,
+        left: rect.left + window.scrollX,
+        width: rect.width,
+        height: rect.height,
+      }
+    })
+  }
+  const before = measure()
+  await userEvent.click(canvas.getByRole("button", { name: "Hold background refresh" }))
+  expect(within(inquiry).getByText("5")).toBeVisible()
+  expect(within(inquiry).getByText("Current total")).toBeVisible()
+  expect(within(review).getByText("4")).toBeVisible()
+  expect(within(review).getByText("Public reviews without a submitted response")).toBeVisible()
+  expect(within(review).getByText("2 responses pending moderation")).toBeVisible()
+  expect(canvas.queryByRole("status", { name: "Loading Open inquiries" })).not.toBeInTheDocument()
+  expect(canvas.queryByRole("status", { name: "Loading Reviews to answer" })).not.toBeInTheDocument()
+  expect(measure()).toEqual(before)
+  await userEvent.click(canvas.getByRole("button", { name: "Release unchanged response" }))
+  expect(measure()).toEqual(before)
+  if (repeat) {
+    await userEvent.click(canvas.getByRole("button", { name: "Hold background refresh" }))
+    expect(measure()).toEqual(before)
+  }
+}
+
 export const NormalHeldRefresh: Story = {
   args: { prototypeMode: "presentation" },
   globals: { viewport: { value: "desktop1440" } },
   render: (args) => <SilentRefreshHarness {...args} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const inquiry = canvas.getByRole("button", { name: "Open inquiries" })
-    const review = canvas.getByRole("button", { name: "Reviews to answer" })
-    expect(await within(inquiry).findByText("5")).toBeVisible()
-    expect(await within(review).findByText("4")).toBeVisible()
-    await document.fonts.ready
-    const measure = () => {
-      const funnel = canvasElement.querySelector<HTMLElement>("[data-dashboard-funnel]")!
-      return [
-        inquiry.parentElement!,
-        review.parentElement!,
-        within(inquiry).getByText("5"),
-        within(review).getByText("4"),
-        within(inquiry).getByText("View open inquiries"),
-        within(review).getByText("View published reviews"),
-        funnel,
-      ].map((element) => {
-        const rect = element.getBoundingClientRect()
-        return {
-          top: rect.top + window.scrollY,
-          left: rect.left + window.scrollX,
-          width: rect.width,
-          height: rect.height,
-        }
-      })
-    }
-    const before = measure()
-    await userEvent.click(canvas.getByRole("button", { name: "Hold background refresh" }))
-    expect(within(inquiry).getByText("5")).toBeVisible()
-    expect(within(inquiry).getByText("Current total")).toBeVisible()
-    expect(within(review).getByText("4")).toBeVisible()
-    expect(within(review).getByText("Public reviews without a submitted response")).toBeVisible()
-    expect(within(review).getByText("2 responses pending moderation")).toBeVisible()
-    expect(canvas.queryByRole("status", { name: "Loading Open inquiries" })).not.toBeInTheDocument()
-    expect(canvas.queryByRole("status", { name: "Loading Reviews to answer" })).not.toBeInTheDocument()
-    expect(measure()).toEqual(before)
-    await userEvent.click(canvas.getByRole("button", { name: "Release unchanged response" }))
-    expect(measure()).toEqual(before)
-    await userEvent.click(canvas.getByRole("button", { name: "Hold background refresh" }))
-    expect(measure()).toEqual(before)
-  },
+  play: verifyHeldRefresh,
 }
 export const DemoHeldRefresh: Story = {
   ...NormalHeldRefresh,
@@ -138,9 +145,17 @@ export const DemoHeldRefreshMobile: Story = {
 }
 export const NormalHeldRefreshDark: Story = {
   ...NormalHeldRefresh,
+  play: async (context) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    await verifyHeldRefresh(context, false)
+  },
   globals: { theme: "dark", viewport: { value: "desktop1440" } },
 }
 export const DemoHeldRefreshDark: Story = {
   ...DemoHeldRefresh,
+  play: async (context) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    await verifyHeldRefresh(context, false)
+  },
   globals: { theme: "dark", viewport: { value: "desktop1440" } },
 }

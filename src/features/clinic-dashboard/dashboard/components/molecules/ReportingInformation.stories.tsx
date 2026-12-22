@@ -46,25 +46,32 @@ export const KeyboardExplanation: Story = {
   },
 }
 
+async function closeExplanation(canvasElement: HTMLElement, dark = false) {
+  const page = within(document.body)
+  await userEvent.click(within(canvasElement).getByRole("button", { name: "About Profile views" }))
+  const popup = page.getByRole("dialog", { name: "About Profile views" })
+  await expect(popup).toBeVisible()
+  if (dark) {
+    await expect(document.documentElement).toHaveClass("dark")
+    const style = getComputedStyle(popup)
+    await expect(style.color).not.toBe(style.backgroundColor)
+  }
+  const bounds = popup.getBoundingClientRect()
+  await expect(bounds.left).toBeGreaterThanOrEqual(0)
+  await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
+  await expect(popup).toHaveTextContent("analytics consent")
+  await userEvent.click(page.getByRole("button", { name: "Close explanation" }))
+  await waitFor(() =>
+    expect(page.queryByRole("dialog", { name: "About Profile views" })).not.toBeInTheDocument(),
+  )
+}
+
 export const NarrowViewport: Story = {
   globals: { viewport: { value: "mobile320Short" } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const page = within(document.body)
-    await userEvent.click(canvas.getByRole("button", { name: "About Profile views" }))
-    const popup = page.getByRole("dialog", { name: "About Profile views" })
-    await expect(popup).toBeVisible()
-    const bounds = popup.getBoundingClientRect()
-    await expect(bounds.left).toBeGreaterThanOrEqual(0)
-    await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
-    await userEvent.click(page.getByRole("button", { name: "Close explanation" }))
-    await waitFor(() =>
-      expect(page.queryByRole("dialog", { name: "About Profile views" })).not.toBeInTheDocument(),
-    )
-  },
+  play: async ({ canvasElement }) => closeExplanation(canvasElement),
 }
 
 export const DarkExplanation: Story = {
-  ...NarrowViewport,
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
+  play: async ({ canvasElement }) => closeExplanation(canvasElement, true),
 }

@@ -663,7 +663,17 @@ export const FailedContinuationMobile: Story = {
 
 export const FailedContinuationDark: Story = {
   ...FailedContinuationMobile,
-  globals: { theme: "dark" },
+  play: async ({ canvasElement }) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole("alert")).toHaveTextContent("More inquiries could not be loaded.")
+    await expect(canvas.getByRole("list", { name: "Inquiries" })).toBeVisible()
+    const retry = canvas.getByRole("button", { name: "Try again" })
+    await expect(retry).toBeVisible()
+    await expect(retry).toBeEnabled()
+    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
+  },
+  globals: { viewport: { value: "mobile320Short" }, theme: "dark" },
 }
 
 export const FailedRefresh: Story = {
@@ -685,6 +695,12 @@ export const FailedRefresh: Story = {
 
 export const RefreshDark: Story = {
   ...RefreshRetainsEntries,
+  play: async ({ canvasElement }) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText("Refreshing inquiries…")).toBeVisible()
+    await expect(canvas.getByRole("list", { name: "Inquiries" })).toBeVisible()
+  },
   globals: { theme: "dark" },
 }
 

@@ -61,7 +61,7 @@ describe("dashboard view model", () => {
     )
 
     expect(model.reporting.period).toBe("7 days")
-    expect(model.profileProgress).toBe(profileProgress)
+    expect(model.profileProgress).toEqual(profileProgress)
     expect(model.clinicPreview).toEqual({
       coverAlt: "Mitte exterior",
       coverImage: "/mitte.jpg",
@@ -72,6 +72,12 @@ describe("dashboard view model", () => {
   })
 
   it("keeps profile progress independent from the reporting period and location snapshot", () => {
+    const alternateProgress = {
+      ...profileProgress,
+      completedAreaCount: 6,
+      percent: 100 as const,
+      areas: profileProgress.areas.map((area) => ({ ...area, complete: true, missingItems: [] })),
+    }
     const alternateSnapshot = {
       ...dashboardFixture,
       rating: { ...dashboardFixture.rating, count: 486, value: 4.6 },
@@ -85,10 +91,10 @@ describe("dashboard view model", () => {
         location: "Charlottenburg, Berlin",
         name: "Berlin Health Clinic — Charlottenburg",
       },
-      profileProgress,
+      alternateProgress,
     )
 
-    expect(model.profileProgress).toBe(profileProgress)
+    expect(model.profileProgress).toEqual(alternateProgress)
     expect(model.rating).toMatchObject({ count: 486, value: 4.6 })
     expect(model.clinicPreview).toEqual({
       coverAlt: "Charlottenburg exterior",

@@ -129,6 +129,13 @@ export const ModerationMobileHistory: Story = {
   globals: { viewport: { value: "mobile320Short" } },
 }
 export const ModerationDarkHistory: Story = {
-  ...ModerationDistinctRestorationAndAppeal,
+  render: moderationHistoryRender,
+  play: async ({ canvasElement }) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText("Inquiry restricted")).toBeVisible()
+    await expect(canvas.getByText("Inquiry restored")).toBeVisible()
+    await expect(canvas.getByText("Restriction lifted")).toBeVisible()
+  },
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
 }

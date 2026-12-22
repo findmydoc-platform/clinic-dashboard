@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Route } from "@playwright/test"
 
 async function signIn(page: Page) {
   await page.goto("/login")
@@ -115,25 +115,35 @@ test("rejects a late detail from the previous clinic", async ({ page, context, b
   await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
   await page.setViewportSize({ width: 1280, height: 900 })
   await signIn(page)
-  let enter!: () => void
-  let release!: () => void
-  const entered = new Promise<void>((resolve) => {
-    enter = resolve
+  let receive!: (route: Route) => void
+  const intercepted = new Promise<Route>((resolve) => {
+    receive = resolve
   })
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await page.route("**/api/dashboard/clinics/controlled-clinic/inquiries/detail?**", async (route) => {
-    const response = await route.fetch()
-    enter()
-    await released
-    await route.fulfill({ response }).catch(() => undefined)
-  })
+  await page.route("**/api/dashboard/clinics/controlled-clinic/inquiries/detail?**", receive, { times: 1 })
   await page.getByRole("button", { name: /Lukas Weber/ }).click()
-  await entered
+  const route = await intercepted
+  const request = route.request()
+  const finished = Promise.race([
+    page.waitForEvent("requestfinished", (finished) => finished === request).then(() => "delivered"),
+    page
+      .waitForEvent("requestfailed", (failed) => failed === request)
+      .then((failed) => failed.failure()?.errorText),
+  ])
+  const response = await route.fetch()
+  expect(response.status()).toBe(200)
   await switchTo(page, "Second Controlled Clinic")
   await expect(page).toHaveURL(/\/clinics\/controlled-second-clinic/)
-  release()
+  const [fulfillment] = await Promise.allSettled([route.fulfill({ response })])
+  const outcome = await finished
+  if (outcome === "delivered") {
+    expect(fulfillment.status).toBe("fulfilled")
+  } else {
+    expect(outcome).toBe("net::ERR_ABORTED")
+    test.info().annotations.push({
+      type: "request canceled",
+      description: "The browser canceled the held request before delivery.",
+    })
+  }
   await page.getByRole("button", { name: /Second clinic Lukas Weber/ }).click()
   await expect(page.getByRole("region", { name: "Inquiry from Second clinic Lukas Weber" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Inquiry from Lukas Weber", exact: true })).toHaveCount(0)
