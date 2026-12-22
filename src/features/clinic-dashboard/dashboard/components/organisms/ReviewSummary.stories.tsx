@@ -18,20 +18,28 @@ const defaultArgs = {
   reviewActivity: dashboardViewModel.reporting.reviewActivity,
 } satisfies Story["args"]
 
+const verifyReviewEntry: NonNullable<Story["play"]> = async ({ args, canvasElement }) => {
+  const canvas = within(canvasElement)
+
+  await expect(canvas.getByRole("heading", { level: 2, name: "Reviews" })).toBeVisible()
+  await expect(canvas.getByText("(1,248 total reviews)")).toBeVisible()
+  await expect(canvas.getByText("1 response pending")).toBeVisible()
+  const viewReviews = canvas.getByRole("button", { name: "View reviews" })
+  await expect(viewReviews).toBeVisible()
+  await userEvent.click(viewReviews)
+  await expect(args.onOpen).toHaveBeenCalledOnce()
+}
+
 export const ManagementEntry: Story = {
   args: defaultArgs,
-  play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement)
-
-    await expect(canvas.getByRole("heading", { level: 2, name: "Reviews" })).toBeInTheDocument()
-    await expect(canvas.getByText("(1,248 total reviews)")).toBeInTheDocument()
-    await expect(canvas.getByText("1 response pending")).toBeInTheDocument()
-    await userEvent.click(canvas.getByRole("button", { name: "View reviews" }))
-    await expect(args.onOpen).toHaveBeenCalledOnce()
-  },
+  play: verifyReviewEntry,
 }
 
 export const DarkTheme: Story = {
-  ...ManagementEntry,
+  args: defaultArgs,
+  play: async (context) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    await verifyReviewEntry(context)
+  },
   globals: { theme: "dark" },
 }

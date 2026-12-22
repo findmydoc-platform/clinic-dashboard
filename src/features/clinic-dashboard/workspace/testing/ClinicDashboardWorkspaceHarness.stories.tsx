@@ -220,8 +220,9 @@ export const SubscriptionsDark: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(canvasElement.ownerDocument.documentElement).toHaveClass("dark")
 
-    await expect(canvas.getByRole("heading", { level: 1, name: "Subscriptions" })).toBeInTheDocument()
+    await expect(canvas.getByRole("heading", { level: 1, name: "Subscriptions" })).toBeVisible()
   },
 }
 
@@ -308,10 +309,11 @@ export const CertificatesAndAccreditationsDark: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(canvasElement.ownerDocument.documentElement).toHaveClass("dark")
 
     await expect(
       canvas.getByRole("heading", { level: 1, name: "Certificates and accreditations" }),
-    ).toBeInTheDocument()
+    ).toBeVisible()
   },
 }
 
@@ -349,16 +351,6 @@ export const AuthorizedNotificationsShowPermittedNames: Story = {
   },
 }
 
-export const FourImageGallery: Story = {
-  args: { prototypeMode: "visual-reference" },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-
-    await userEvent.click(canvas.getByRole("button", { name: "Clinic profile" }))
-    await expect(canvas.getByRole("button", { name: "Manage gallery" })).toBeInTheDocument()
-  },
-}
-
 export const GallerySaveReturnsWithToast: Story = {
   args: { prototypeMode: "visual-reference" },
   play: async ({ canvasElement }) => {
@@ -366,9 +358,13 @@ export const GallerySaveReturnsWithToast: Story = {
     const page = within(canvasElement.ownerDocument.body)
 
     await userEvent.click(canvas.getByRole("button", { name: "Clinic profile" }))
-    await userEvent.click(canvas.getByRole("button", { name: "Manage gallery" }))
+    const manageGallery = canvas.getByRole("button", { name: "Manage gallery" })
+    await expect(manageGallery).toBeVisible()
+    await userEvent.click(manageGallery)
 
     const editor = await page.findByRole("region", { name: "Manage gallery" })
+    const imageOrder = within(editor).getByRole("list", { name: "Gallery image order" })
+    await expect(within(imageOrder).getAllByRole("listitem")).toHaveLength(4)
     await userEvent.type(
       within(editor).getByRole("textbox", { name: "Caption (optional)" }),
       "A welcoming reception for patients.",
@@ -433,6 +429,8 @@ export const FourImageGalleryDark: Story = {
 
     const editor = await page.findByRole("region", { name: "Manage gallery" })
     await expect(canvasElement.ownerDocument.documentElement).toHaveClass("dark")
+    const imageOrder = within(editor).getByRole("list", { name: "Gallery image order" })
+    await expect(within(imageOrder).getAllByRole("listitem")).toHaveLength(4)
     await expect(within(editor).getAllByText("Main image")[0]).toBeVisible()
     await expect(within(editor).getByRole("button", { name: "More image actions" })).toBeVisible()
     await expect(within(editor).getByRole("button", { name: "Save and return" })).toBeDisabled()
