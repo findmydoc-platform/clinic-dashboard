@@ -1,3 +1,4 @@
+import type { ChangePair } from "./doctor-treatment-contract"
 import type {
   DoctorProfile,
   DoctorProfileFields,
@@ -5,6 +6,8 @@ import type {
   DoctorProfileUpdate,
   DoctorSpecialtyAssignment,
   DoctorSpecialtyInput,
+  DoctorTreatmentAssignment,
+  DoctorTreatmentInput,
 } from "./doctor-profile"
 
 export type DoctorProfileImageInput = Readonly<{
@@ -13,9 +16,9 @@ export type DoctorProfileImageInput = Readonly<{
 }>
 
 export class DoctorProfileCommandError extends Error {
-  readonly outcome: "rejected" | "unknown"
+  readonly outcome: "assignment-required" | "rejected" | "unknown"
 
-  constructor(outcome: "rejected" | "unknown", message: string) {
+  constructor(outcome: "assignment-required" | "rejected" | "unknown", message: string) {
     super(message)
     this.name = "DoctorProfileCommandError"
     this.outcome = outcome
@@ -23,6 +26,11 @@ export class DoctorProfileCommandError extends Error {
 }
 
 export type DoctorProfileCommands = Readonly<{
+  changePair: ChangePair
+  assignTreatments: (
+    doctorId: string,
+    assignments: readonly DoctorTreatmentInput[],
+  ) => Promise<readonly DoctorTreatmentAssignment[]>
   createDoctor: (input: DoctorProfileFields) => Promise<DoctorProfile>
   createSpecialty: (doctorId: string, input: DoctorSpecialtyInput) => Promise<DoctorSpecialtyAssignment>
   replaceImage: (doctorId: string, input: DoctorProfileImageInput) => Promise<DoctorProfileImageReplaceResult>

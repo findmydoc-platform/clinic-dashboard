@@ -5,7 +5,11 @@ import { Pencil, UserPlus } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import type { DoctorDirectorySnapshot, DoctorProfile } from "../../model/doctor-profile"
+import type {
+  DoctorDirectorySnapshot,
+  DoctorProfile,
+  DoctorTreatmentOptions,
+} from "../../model/doctor-profile"
 import type { DoctorProfileCommands } from "../../model/doctor-profile-commands"
 import { saveDoctorProfileDraft, type DoctorProfileDraft } from "../../model/doctor-profile-editor"
 import { DoctorProfileDialog, type DoctorEditorDepartureRequest } from "./DoctorProfileDialog"
@@ -17,8 +21,10 @@ type DoctorDirectoryProps = Readonly<{
   navigationNotice?: string
   onNavigationRequestChange?: (request: DoctorEditorDepartureRequest | null) => void
   onEditorPresenceChange?: (isOpen: boolean) => void
+  onPairApplied?: () => void
   onDoctorsChange?: (doctors: readonly DoctorProfile[]) => void
   snapshot: DoctorDirectorySnapshot
+  treatmentOptions?: DoctorTreatmentOptions
 }>
 
 function sortDoctors(doctors: readonly DoctorProfile[]) {
@@ -37,8 +43,10 @@ export function DoctorDirectory({
   canManage,
   contextNavigation,
   commands,
+  onPairApplied,
   onDoctorsChange,
   snapshot,
+  treatmentOptions,
   navigationNotice,
   onEditorPresenceChange,
   onNavigationRequestChange,
@@ -58,7 +66,11 @@ export function DoctorDirectory({
     },
     [commands],
   )
-  const [doctors, setDoctors] = useState(() => sortDoctors(snapshot.doctors))
+  const [savedDirectory, setSavedDirectory] = useState<{
+    source: DoctorDirectorySnapshot
+    doctors: readonly DoctorProfile[]
+  }>()
+  const doctors = savedDirectory?.source === snapshot ? savedDirectory.doctors : sortDoctors(snapshot.doctors)
   const [selectedDoctor, setSelectedDoctor] = useState<DoctorProfile>()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogSession, setDialogSession] = useState(0)
@@ -74,7 +86,12 @@ export function DoctorDirectory({
 
   const saveDoctor = async (draft: DoctorProfileDraft, persistedDoctor?: DoctorProfile) => {
     const current = generation.current
-    const result = await saveDoctorProfileDraft(commands, draft, persistedDoctor)
+    const result = await saveDoctorProfileDraft(
+      commands,
+      draft,
+      persistedDoctor,
+      () => current === generation.current && activeCommands.current === commands,
+    )
     if (current !== generation.current || activeCommands.current !== commands)
       throw new Error("The doctor editor context changed.")
     if (result.doctor) {
@@ -82,7 +99,7 @@ export function DoctorDirectory({
         ...doctors.filter(({ id }) => id !== result.doctor?.id),
         result.doctor,
       ])
-      setDoctors(nextDoctors)
+      setSavedDirectory({ source: snapshot, doctors: nextDoctors })
       onDoctorsChange?.(nextDoctors)
     }
     if (result.status === "saved") {
@@ -196,11 +213,21 @@ export function DoctorDirectory({
       {dialogOpen && isReady ? (
         <DoctorProfileDialog
           contextNavigation={contextNavigation}
+          onPairApplied={onPairApplied}
+          onChangePair={
+            treatmentOptions?.status === "ready" && treatmentOptions.canAssign
+              ? commands.changePair
+              : undefined
+          }
           initialDoctor={selectedDoctor}
           navigationNotice={navigationNotice}
           key={dialogSession}
           medicalSpecialties={snapshot.medicalSpecialties}
-          onOpenChange={setDialogOpen}
+          treatmentOptions={treatmentOptions}
+          onOpenChange={(open) => {
+            if (!open) generation.current += 1
+            setDialogOpen(open)
+          }}
           onEditorPresenceChange={onEditorPresenceChange}
           onNavigationRequestChange={onNavigationRequestChange}
           onSave={saveDoctor}

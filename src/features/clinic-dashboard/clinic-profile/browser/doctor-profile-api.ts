@@ -9,6 +9,7 @@ import {
   doctorTitleValues,
 } from "../model/doctor-profile"
 import { DoctorProfileCommandError, type DoctorProfileCommands } from "../model/doctor-profile-commands"
+import { doctorTreatmentAssignments, pairApplied, pairRefusal } from "../model/doctor-treatment-contract"
 
 const doctorSpecialtySchema = z.object({
   id: z.string(),
@@ -41,7 +42,7 @@ const doctorImageReplaceSchema = z.object({
   profile: doctorProfileSchema,
 })
 
-async function submitJson(
+async function submitRequest(
   endpoint: string,
   method: "PATCH" | "POST",
   body: unknown,
@@ -54,6 +55,7 @@ async function submitJson(
   try {
     response = await fetch(endpoint, {
       body: JSON.stringify(body),
+      cache: "no-store",
       credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
@@ -65,9 +67,19 @@ async function submitJson(
   } catch {
     throw new DoctorProfileCommandError("unknown", "Doctor profile update outcome is unknown.")
   }
+  if (response.status === 401 || response.status === 403)
+    onAccessFailure?.(response.status === 401 ? "unauthorized" : "forbidden")
+  return response
+}
+
+async function submitJson(...args: Parameters<typeof submitRequest>) {
+  const response = await submitRequest(...args)
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403)
-      onAccessFailure?.(response.status === 401 ? "unauthorized" : "forbidden")
+    if (response.status === 422)
+      throw new DoctorProfileCommandError(
+        "assignment-required",
+        "Assign a doctor and an offer before activation.",
+      )
     throw new DoctorProfileCommandError("rejected", "Doctor profile update failed.")
   }
 
@@ -78,8 +90,32 @@ export function createDoctorProfileApiCommands(
   clinicId: string,
   onAccessFailure?: (failure: "unauthorized" | "forbidden") => void,
 ): DoctorProfileCommands {
-  const base = `/api/dashboard/clinics/${encodeURIComponent(clinicId)}/doctors`
+  const clinicPath = `/api/dashboard/clinics/${encodeURIComponent(clinicId)}`
+  const base = `${clinicPath}/doctors`
   return {
+    async changePair(input) {
+      const response = await submitRequest(
+        `${clinicPath}/doctor-treatments/change`,
+        "POST",
+        input,
+        onAccessFailure,
+      )
+      const body: unknown = await response.json().catch(() => null)
+      if (response.status === 409) return pairRefusal.parse(body)
+      const applied = pairApplied.safeParse(body)
+      if (response.status !== 200 || !applied.success || applied.data.clinicId !== clinicId)
+        throw new DoctorProfileCommandError("unknown", "Could not verify the change.")
+      return applied.data
+    },
+    async assignTreatments(doctorId, assignments) {
+      const saved = await submitJson(
+        `${base}/${encodeURIComponent(doctorId)}/treatments`,
+        "POST",
+        { assignments },
+        onAccessFailure,
+      )
+      return doctorTreatmentAssignments.parse(saved)
+    },
     async createDoctor(input) {
       const parsed = doctorProfileSchema.safeParse(await submitJson(base, "POST", input, onAccessFailure))
       if (!parsed.success) {

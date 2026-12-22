@@ -62,7 +62,10 @@ export function composeClinicDashboardDataProviders(
   const localInquiryAcceptance = isLocalInquiryAcceptanceMode(validatedEnvironment)
   return {
     doctors: controlled
-      ? createControlledDoctorProfileProvider(clinicId)
+      ? createControlledDoctorProfileProvider(
+          clinicId,
+          localInquiryAcceptance ? undefined : readControlledProfileScenario(accessToken).scenario,
+        )
       : createPayloadDoctorProfileProvider(accessToken, clinicId),
     gallery: controlled
       ? createControlledClinicGalleryProvider(
@@ -99,7 +102,10 @@ export function composeClinicDashboardDataProviders(
         ? createControlledReviewProvider(clinicId)
         : createPayloadReviewProvider(accessToken, clinicId),
     treatments: controlled
-      ? createControlledClinicTreatmentProvider(clinicId)
+      ? createControlledClinicTreatmentProvider(
+          clinicId,
+          localInquiryAcceptance ? undefined : readControlledProfileScenario(accessToken).scenario,
+        )
       : createPayloadClinicTreatmentProvider(accessToken, clinicId),
   }
 }

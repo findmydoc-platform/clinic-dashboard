@@ -1624,6 +1624,12 @@ describe("architecture policy checker process fixtures", () => {
           return handleInquiryAttachmentDraftUpload(request)
         }
       `,
+      "src/app/api/dashboard/clinics/[clinicId]/doctors/[doctorId]/treatments/route.ts": `
+        import { handleDoctorTreatmentAssignment } from "@/features/clinic-dashboard/server"
+        export function POST(request: Request) {
+          return handleDoctorTreatmentAssignment(request, "doctor-1")
+        }
+      `,
       "src/app/api/dashboard/clinics/[clinicId]/doctors/[doctorId]/image/route.ts": `
         import { handleDoctorImageReplace } from "@/features/clinic-dashboard/server"
         export function POST(request: Request) {
@@ -1713,6 +1719,7 @@ describe("architecture policy checker process fixtures", () => {
         export function handleDoctorCreate() { return new Response() }
         export function handleDoctorImageReplace() { return new Response() }
         export function handleDoctorSpecialtyCreate() { return new Response() }
+        export function handleDoctorTreatmentAssignment() { return new Response() }
         export function handleDoctorSpecialtyUpdate() { return new Response() }
         export function handleDoctorUpdate() { return new Response() }
         export function handleClinicProfileDraftCreate() { return new Response() }

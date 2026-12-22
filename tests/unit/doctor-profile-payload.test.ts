@@ -63,6 +63,30 @@ describe("Doctor profile Payload adapter", () => {
     vi.unstubAllEnvs()
   })
 
+  it("keeps last-pair refusals distinct and checks the clinic before acknowledging a pair change", async () => {
+    const input = {
+      change: { kind: "unlink", doctorId: "22", offeringId: "16", assignmentId: "34" },
+    } as const
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ error: { code: "LAST_PAIR_REQUIRED" } }, 409))
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "13", status: "applied" }))
+    const provider = createPayloadDoctorProfileProvider("access-token", "12", fetcher)
+    await expect(provider.changePair(input)).resolves.toEqual({
+      ok: true,
+      value: { code: "LAST_PAIR_REQUIRED" },
+    })
+    const [url, init] = fetcher.mock.calls[0]!
+    expect(new URL(String(url)).pathname).toBe("/api/clinic-dashboard/clinics/12/doctor-treatments/change")
+    expect(init).toMatchObject({ method: "POST", cache: "no-store", redirect: "error" })
+    const headers = new Headers(init?.headers)
+    expect(headers.get("authorization")).toBe("Bearer access-token")
+    expect(headers.get("X-Findmydoc-Clinic-Scope-Contract")).toBe("clinic-scope-v1")
+    expect(headers.get("X-Findmydoc-Clinic-Pairs-Contract")).toBe("clinic-pairs-v1")
+    expect(JSON.parse(String(init?.body))).toEqual(input)
+    await expect(provider.changePair(input)).resolves.toEqual({ ok: false, error: "invalid-data" })
+  })
+
   it("reads image bytes only from the explicit target doctor route", async () => {
     vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")
     const fetcher = vi.fn<typeof fetch>(
@@ -80,6 +104,65 @@ describe("Doctor profile Payload adapter", () => {
     const headers = new Headers(fetcher.mock.calls[0]?.[1]?.headers)
     expect(headers.get("authorization")).toBe("Bearer access-token")
     expect(headers.get("x-vercel-protection-bypass")).toBe("synthetic-target-bypass")
+  })
+
+  it("hydrates assigned offers for this clinic and preserves the doctor directory on an unsupported or mismatched response", async () => {
+    const link = { id: "link-1", offeringId: "offer-1", specializationLevel: "specialist" }
+    const snapshot = { clinicId: "clinic-1", assignments: [{ ...link, doctorId: upstreamDoctor.id }] }
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(snapshot))
+      .mockResolvedValueOnce(jsonResponse({ ...snapshot, clinicId: "clinic-2" }))
+      .mockResolvedValueOnce(jsonResponse({}, 404))
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const { pathname } = new URL(String(input))
+      if (pathname.endsWith("/doctors")) return jsonResponse({ docs: [upstreamDoctor] })
+      if (pathname.endsWith("/medical-specialties") || pathname.endsWith("/doctor-specialties"))
+        return jsonResponse({ docs: [] })
+      if (pathname === "/api/clinic-dashboard/clinics/clinic-1/doctor-treatments") return read(init)
+      throw new Error("Unexpected route")
+    })
+    const provider = createPayloadDoctorProfileProvider("access-token", "clinic-1", fetcher)
+    await provider.loadDirectory()
+    expect(read).not.toHaveBeenCalled()
+    await expect(provider.loadDirectory({ includeTreatments: true })).resolves.toMatchObject({
+      ok: true,
+      value: { doctors: [{ id: upstreamDoctor.id, treatments: [link] }], treatmentAssignmentStatus: "ready" },
+    })
+    expect(read.mock.calls[0]?.[0]).toMatchObject({ cache: "no-store", redirect: "error" })
+    for (const _ of ["wrong clinic", "unsupported route"]) {
+      const result = await provider.loadDirectory({ includeTreatments: true })
+      expect(result).toMatchObject({
+        ok: true,
+        value: { doctors: [{ id: upstreamDoctor.id }], treatmentAssignmentStatus: "temporarily-unavailable" },
+      })
+      if (result.ok) expect(result.value.doctors[0]?.treatments).toBeUndefined()
+    }
+  })
+
+  it("resolves assigned and unassigned team members beyond the first hundred doctors in the same clinic", async () => {
+    const doctors = Array.from({ length: 102 }, (_, index) => ({ ...upstreamDoctor, id: String(index + 1) }))
+    const link = { id: "link-101", offeringId: "offer-1", specializationLevel: "specialist" }
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const { pathname, searchParams } = new URL(String(input))
+      if (pathname === "/api/clinic-dashboard/clinics/clinic-1/doctors") {
+        return jsonResponse({
+          docs: searchParams.get("page") === "2" ? doctors.slice(100) : doctors.slice(0, 100),
+          hasNextPage: searchParams.get("page") !== "2",
+        })
+      }
+      if (pathname.endsWith("/medical-specialties") || pathname.endsWith("/doctor-specialties"))
+        return jsonResponse({ docs: [] })
+      if (pathname === "/api/clinic-dashboard/clinics/clinic-1/doctor-treatments")
+        return jsonResponse({ clinicId: "clinic-1", assignments: [{ doctorId: "101", ...link }] })
+      throw new Error("Unexpected route")
+    })
+    const provider = createPayloadDoctorProfileProvider("access-token", "clinic-1", fetcher)
+    const result = await provider.loadDirectory({ includeTreatments: true })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.value.doctors.find(({ id }) => id === "101")?.treatments).toEqual([link])
+    expect(result.value.doctors.find(({ id }) => id === "102")?.treatments).toEqual([])
+    expect(result.value.doctors).toHaveLength(102)
   })
 
   it("loads only the authenticated clinic directory and existing specialty catalogue", async () => {
@@ -157,6 +240,29 @@ describe("Doctor profile Payload adapter", () => {
         Authorization: "Bearer access-token",
       },
     })
+  })
+
+  it("assigns clinic offers to the chosen doctor and rejects a different clinic or doctor in the response", async () => {
+    const assignment = { offeringId: "16", specializationLevel: "specialist" } as const
+    const saved = { ...assignment, id: "39" }
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "12", assignments: [{ ...saved, doctorId: "22" }] }))
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "13", assignments: [{ ...saved, doctorId: "22" }] }))
+      .mockResolvedValueOnce(jsonResponse({ clinicId: "12", assignments: [{ ...saved, doctorId: "25" }] }))
+    const provider = createPayloadDoctorProfileProvider("access-token", "12", fetcher)
+    await expect(provider.assignTreatments("22", [assignment])).resolves.toEqual({ ok: true, value: [saved] })
+    const [url, init] = fetcher.mock.calls[0]!
+    expect(new URL(String(url)).pathname).toBe("/api/clinic-dashboard/clinics/12/doctor-treatments")
+    expect(init).toMatchObject({ method: "POST", cache: "no-store", redirect: "error" })
+    expect(new Headers(init?.headers).get("X-Findmydoc-Clinic-Scope-Contract")).toBe("clinic-scope-v1")
+    expect(JSON.parse(String(init?.body))).toEqual({ doctorId: "22", assignments: [assignment] })
+    for (let index = 0; index < 2; index++) {
+      await expect(provider.assignTreatments("22", [assignment])).resolves.toEqual({
+        ok: false,
+        error: "invalid-data",
+      })
+    }
   })
 
   it("creates doctors inactive with the server-derived clinic identity", async () => {
@@ -249,6 +355,7 @@ describe("Doctor profile Payload adapter", () => {
   it.each([
     [400, "invalid-input"],
     [422, "invalid-input"],
+    [422, "assignment-required"],
     [409, "conflict"],
   ] as const)("maps a Payload %i mutation response to %s", async (status, expectedError) => {
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
@@ -266,7 +373,10 @@ describe("Doctor profile Payload adapter", () => {
         url.pathname === "/api/clinic-dashboard/clinics/clinic-1/doctors/doctor-1" &&
         init?.method === "PATCH"
       ) {
-        return jsonResponse({ error: "rejected" }, status)
+        return jsonResponse(
+          { error: expectedError === "assignment-required" ? { code: "ASSIGNMENT_REQUIRED" } : "rejected" },
+          status,
+        )
       }
       return jsonResponse({}, 500)
     })
