@@ -1105,63 +1105,51 @@ describe("storybook governance public component coverage", () => {
     expect(output.match(/ERROR feature-component-placement/gu)).toHaveLength(1)
   })
 
-  it("rejects production TSX under model in a newly introduced feature area", () => {
+  it("reports all production TSX under non-visual feature boundaries", () => {
+    const billingModelPath = "src/features/clinic-dashboard/billing/model/HiddenWidget.tsx"
+    const messagesModelPath = "src/features/clinic-dashboard/messages/model/HiddenWidget.tsx"
+    const messagesHooksPath = "src/features/clinic-dashboard/messages/hooks/HiddenWidget.tsx"
+    const nonVisualExport = 'export const HiddenWidget = { label: "Conversation" }'
     const fixtureRoot = createFixture({
-      "src/features/clinic-dashboard/billing/model/HiddenWidget.tsx": `
+      [billingModelPath]: `
 export function HiddenWidget() {
   return <section>Hidden</section>
 }
 `,
+      [messagesModelPath]: nonVisualExport,
+      [messagesHooksPath]: nonVisualExport,
     })
 
     const result = runChecker(fixtureRoot)
     const output = combinedOutput(result)
 
     expect(result.status).toBe(1)
-    expect(output).toContain(
-      "ERROR feature-component-placement src/features/clinic-dashboard/billing/model/HiddenWidget.tsx",
-    )
-    expect(output.match(/ERROR feature-component-placement/gu)).toHaveLength(1)
+    expect(output).toContain(`ERROR feature-component-placement ${billingModelPath}`)
+    expect(output).toContain(`ERROR feature-component-placement ${messagesModelPath}`)
+    expect(output).toContain(`ERROR feature-component-placement ${messagesHooksPath}`)
+    expect(output.match(/ERROR feature-component-placement/gu)).toHaveLength(3)
   })
 
-  it.each(["model", "hooks"])(
-    "rejects production TSX under the non-visual %s boundary",
-    (nonVisualDirectory) => {
-      const fixtureRoot = createFixture({
-        [`src/features/clinic-dashboard/messages/${nonVisualDirectory}/HiddenWidget.tsx`]: `
-export const HiddenWidget = { label: "Conversation" }
-`,
-      })
-
-      const result = runChecker(fixtureRoot)
-      const output = combinedOutput(result)
-
-      expect(result.status).toBe(1)
-      expect(output).toContain(
-        `ERROR feature-component-placement src/features/clinic-dashboard/messages/${nonVisualDirectory}/HiddenWidget.tsx`,
-      )
-      expect(output.match(/ERROR feature-component-placement/gu)).toHaveLength(1)
-    },
-  )
-
-  it.each(["__tests__", "fixtures", "test", "tests", "testing"])(
-    "allows a test-only TSX harness under %s",
-    (testDirectory) => {
-      const fixtureRoot = createFixture({
-        [`src/features/clinic-dashboard/messages/${testDirectory}/HiddenWidget.tsx`]: `
+  it("allows test-only TSX harnesses in all supported test directories", () => {
+    const harnessSource = `
 export function HiddenWidget() {
   return <section>Fixture</section>
 }
-`,
-      })
+`
+    const fixtureRoot = createFixture({
+      "src/features/clinic-dashboard/messages/__tests__/HiddenWidget.tsx": harnessSource,
+      "src/features/clinic-dashboard/messages/fixtures/HiddenWidget.tsx": harnessSource,
+      "src/features/clinic-dashboard/messages/test/HiddenWidget.tsx": harnessSource,
+      "src/features/clinic-dashboard/messages/tests/HiddenWidget.tsx": harnessSource,
+      "src/features/clinic-dashboard/messages/testing/HiddenWidget.tsx": harnessSource,
+    })
 
-      const result = runChecker(fixtureRoot)
+    const result = runChecker(fixtureRoot)
 
-      expect(result.status).toBe(0)
-      expect(result.stderr).toBe("")
-      expect(result.stdout).toContain("storybook governance: 0 findings")
-    },
-  )
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe("")
+    expect(result.stdout).toContain("storybook governance: 0 findings")
+  })
 
   it("allows a feature-root TSX fixture module", () => {
     const fixtureRoot = createFixture({

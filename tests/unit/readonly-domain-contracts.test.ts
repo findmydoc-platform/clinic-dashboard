@@ -8,7 +8,7 @@ import {
 } from "@/features/clinic-dashboard/support/model/support-request"
 
 describe("readonly domain contracts", () => {
-  it("exposes readonly inputs, nested records, and collections", () => {
+  it("validates a frozen support request without mutating it", () => {
     expectTypeOf<ClinicProfileDraft>().toEqualTypeOf<Readonly<ClinicProfileDraft>>()
     expectTypeOf<ClinicProfileDraft["address"]>().toEqualTypeOf<Readonly<ClinicProfileDraft["address"]>>()
     expectTypeOf<ClinicProfileDraft["gallery"]>().toEqualTypeOf<
@@ -20,9 +20,7 @@ describe("readonly domain contracts", () => {
     expectTypeOf<SupportRequest>().toEqualTypeOf<Readonly<SupportRequest>>()
     expectTypeOf<SupportRequestResult>().toEqualTypeOf<Readonly<SupportRequestResult>>()
     expectTypeOf<SupportRequestErrors>().toEqualTypeOf<Readonly<SupportRequestErrors>>()
-  })
 
-  it("validates a frozen support request without mutating it", () => {
     const request = Object.freeze({
       message: "The clinic dashboard does not load the profile overview.",
       subject: "Dashboard profile issue",
