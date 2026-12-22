@@ -139,12 +139,13 @@ const environmentSchema = z
     }
 
     if (
-      environment.VERCEL_ENV === "preview" &&
+      !isLocalAcceptance &&
+      environment.VERCEL_ENV !== "production" &&
       environment.PAYLOAD_API_URL !== "https://preview.findmydoc.eu"
     ) {
       context.addIssue({
         code: "custom",
-        message: "Preview deployments must use the preview Payload API",
+        message: "Local and Preview environments must use the preview Payload API",
         path: ["PAYLOAD_API_URL"],
       })
     }

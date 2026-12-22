@@ -518,6 +518,10 @@ Preview, it must contain only a deployment hostname matching the expected projec
 metadata never broadens the trusted set. The stable Preview origin remains valid only for deployments built with the
 matching Preview environment bundle.
 
+Ordinary local development also uses the exact Preview Payload origin. Only the isolated inquiry acceptance mode
+can use a loopback HTTP origin. It requires controlled authentication, a test token and a test clinic, and cannot
+run in a deployed environment or a production build.
+
 ## Cache Contract
 
 Session, principal, clinic, capability, and authenticated Dashboard reads are `private-live`. Protected Route Handlers
