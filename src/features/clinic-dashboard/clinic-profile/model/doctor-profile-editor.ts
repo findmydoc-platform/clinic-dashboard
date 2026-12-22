@@ -5,6 +5,7 @@ import type {
   DoctorProfile,
   DoctorProfileFields,
   DoctorSpecializationLevel,
+  DoctorTreatmentInput,
   DoctorTitle,
 } from "./doctor-profile"
 import { DoctorProfileCommandError, type DoctorProfileCommands } from "./doctor-profile-commands"
@@ -14,6 +15,12 @@ export type DoctorSpecialtyDraft = Readonly<{
   clientId: string
   medicalSpecialtyId: string
   specializationLevel: DoctorSpecializationLevel | ""
+}>
+
+export type DoctorTreatmentDraft = Readonly<{
+  clientId: string
+  offeringId: string
+  specializationLevel: DoctorTreatmentInput["specializationLevel"] | ""
 }>
 
 export type DoctorProfileDraft = Readonly<{
@@ -30,6 +37,7 @@ export type DoctorProfileDraft = Readonly<{
   lastName: string
   qualifications: string
   specialties: readonly DoctorSpecialtyDraft[]
+  pendingTreatments: readonly DoctorTreatmentDraft[]
   title: DoctorTitle | ""
 }>
 
@@ -42,7 +50,15 @@ export type DoctorProfileSaveResult = Readonly<{
 
 export type DoctorProfileSaveFailure =
   | Readonly<{
-      kind: "activation" | "image" | "image-cleanup" | "profile" | "profile-uncertain" | "validation"
+      kind:
+        | "assignment-required"
+        | "activation"
+        | "image"
+        | "image-cleanup"
+        | "profile"
+        | "profile-uncertain"
+        | "treatments"
+        | "validation"
     }>
   | Readonly<{
       clientId: string
@@ -52,6 +68,7 @@ export type DoctorProfileSaveFailure =
 export type DoctorProfileDraftErrors = Readonly<
   Partial<
     Record<
+      | "active"
       | "experienceYears"
       | "firstName"
       | "gender"
@@ -59,6 +76,7 @@ export type DoctorProfileDraftErrors = Readonly<
       | "lastName"
       | "biography"
       | "qualifications"
+      | "pendingTreatments"
       | "specialties",
       string
     >
@@ -94,9 +112,8 @@ function valuesEqual(left: readonly string[], right: readonly string[]) {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
-function profileMatchesDraft(doctor: DoctorProfile, fields: DoctorProfileFields, active: boolean) {
+function profileMatchesDraft(doctor: DoctorProfile, fields: DoctorProfileFields) {
   return (
-    doctor.active === active &&
     (doctor.biography ?? "") === (fields.biography ?? "") &&
     doctor.experienceYears === fields.experienceYears &&
     doctor.firstName === fields.firstName &&
@@ -110,7 +127,7 @@ function profileMatchesDraft(doctor: DoctorProfile, fields: DoctorProfileFields,
 
 export function createDoctorProfileDraft(doctor?: DoctorProfile): DoctorProfileDraft {
   return {
-    active: doctor?.active ?? true,
+    active: doctor?.active ?? false,
     activationPending: false,
     biography: doctor?.biography ?? "",
     creationStatus: "ready",
@@ -121,6 +138,7 @@ export function createDoctorProfileDraft(doctor?: DoctorProfile): DoctorProfileD
     languages: doctor?.languages ?? [],
     lastName: doctor?.lastName ?? "",
     qualifications: doctor?.qualifications.join("\n") ?? "",
+    pendingTreatments: [],
     specialties:
       doctor?.specialties.map((specialty) => ({
         assignmentId: specialty.id,
@@ -132,7 +150,10 @@ export function createDoctorProfileDraft(doctor?: DoctorProfile): DoctorProfileD
   }
 }
 
-export function getDoctorProfileDraftErrors(draft: DoctorProfileDraft): DoctorProfileDraftErrors {
+export function getDoctorProfileDraftErrors(
+  draft: DoctorProfileDraft,
+  doctor?: DoctorProfile,
+): DoctorProfileDraftErrors {
   const errors: Partial<Record<keyof DoctorProfileDraftErrors, string>> = {}
   const firstName = draft.firstName.trim()
   const lastName = draft.lastName.trim()
@@ -184,19 +205,32 @@ export function getDoctorProfileDraftErrors(draft: DoctorProfileDraft): DoctorPr
       errors.specialties = "Each specialty can only be assigned once."
     }
   }
+  if (draft.pendingTreatments.some(({ offeringId }) => !offeringId)) {
+    errors.pendingTreatments = "Select a treatment offer or discard the row."
+  } else if (draft.pendingTreatments.some(({ specializationLevel }) => !specializationLevel)) {
+    errors.pendingTreatments = "Select a specialization level for each treatment offer."
+  }
+  if (draft.active && !doctor?.active && !doctor?.treatments?.length && !draft.pendingTreatments.length) {
+    errors.active = "Assign a treatment offer before activating this doctor."
+  }
   return errors
 }
 
-export function getDoctorProfileDraftError(draft: DoctorProfileDraft) {
-  return Object.values(getDoctorProfileDraftErrors(draft))[0]
+export function getDoctorProfileDraftError(draft: DoctorProfileDraft, doctor?: DoctorProfile) {
+  return Object.values(getDoctorProfileDraftErrors(draft, doctor))[0]
 }
 
 export async function saveDoctorProfileDraft(
   commands: DoctorProfileCommands,
   draft: DoctorProfileDraft,
   initialDoctor?: DoctorProfile,
+  isCurrent: () => boolean = () => true,
 ): Promise<DoctorProfileSaveResult> {
-  if (getDoctorProfileDraftError(draft)) {
+  const ensureCurrent = () => {
+    if (!isCurrent()) throw new Error("The doctor editor context changed.")
+  }
+  ensureCurrent()
+  if ((initialDoctor?.active && !draft.active) || getDoctorProfileDraftError(draft, initialDoctor)) {
     return { draft, failedSteps: [{ kind: "validation" }], status: "failed" }
   }
   if (draft.creationStatus === "unknown") {
@@ -208,7 +242,8 @@ export async function saveDoctorProfileDraft(
 
   if (!draft.doctorId) {
     try {
-      doctor = await commands.createDoctor(fields)
+      const created = await commands.createDoctor(fields)
+      doctor = { ...created, treatments: created.treatments ?? [] }
     } catch (error) {
       if (error instanceof DoctorProfileCommandError && error.outcome === "rejected") {
         return {
@@ -225,6 +260,7 @@ export async function saveDoctorProfileDraft(
     }
   }
 
+  ensureCurrent()
   const doctorId = draft.doctorId ?? doctor?.id
   if (!doctorId || !doctor) {
     return { draft, failedSteps: [{ kind: "profile" }], status: "failed" }
@@ -255,16 +291,12 @@ export async function saveDoctorProfileDraft(
     }>
   > = []
 
-  const shouldDeferActivation = nextDraft.activationPending && draft.active
-  const targetActive = shouldDeferActivation ? false : draft.active
-
-  if (draft.doctorId && !profileMatchesDraft(doctor, fields, targetActive)) {
+  if (draft.doctorId && !profileMatchesDraft(doctor, fields)) {
     operations.push({
       failure: { kind: "profile" },
       request: commands
         .updateDoctor(doctorId, {
           ...fields,
-          active: targetActive,
           biography: fields.biography ?? null,
           experienceYears: fields.experienceYears ?? null,
           title: fields.title ?? null,
@@ -331,6 +363,7 @@ export async function saveDoctorProfileDraft(
       doctor = {
         ...result.value.profile,
         specialties: doctor.specialties,
+        treatments: doctor.treatments,
       }
       continue
     }
@@ -356,6 +389,38 @@ export async function saveDoctorProfileDraft(
     }
   }
 
+  ensureCurrent()
+  if (!updatedDraft.activationPending) updatedDraft = { ...updatedDraft, active: doctor.active }
+  if (
+    draft.pendingTreatments.length &&
+    !(doctor.active && failedSteps.some(({ kind }) => kind !== "image-cleanup"))
+  ) {
+    try {
+      const additions = draft.pendingTreatments.flatMap(({ offeringId, specializationLevel }) =>
+        specializationLevel ? [{ offeringId, specializationLevel }] : [],
+      )
+      const treatments = await commands.assignTreatments(doctorId, additions)
+      ensureCurrent()
+      if (
+        additions.some(
+          (row) =>
+            !treatments.some(
+              (link) =>
+                link.offeringId === row.offeringId && link.specializationLevel === row.specializationLevel,
+            ),
+        )
+      ) {
+        throw new Error("The saved specialization does not match the requested assignment.")
+      }
+      doctor = { ...doctor, treatments }
+      updatedDraft = { ...updatedDraft, pendingTreatments: [] }
+      changed = true
+    } catch {
+      failedSteps.push({ kind: "treatments" })
+    }
+  }
+
+  ensureCurrent()
   const hasBlockingFollowUpFailure = failedSteps.some(({ kind }) => kind !== "image-cleanup")
   if (updatedDraft.activationPending && !updatedDraft.active) {
     updatedDraft = { ...updatedDraft, activationPending: false }
@@ -367,10 +432,16 @@ export async function saveDoctorProfileDraft(
         ...activatedDoctor,
         image: doctor.image,
         specialties: doctor.specialties,
+        treatments: doctor.treatments,
       }
       updatedDraft = { ...updatedDraft, activationPending: false }
-    } catch {
-      failedSteps.push({ kind: "activation" })
+    } catch (error) {
+      failedSteps.push({
+        kind:
+          error instanceof DoctorProfileCommandError && error.outcome === "assignment-required"
+            ? "assignment-required"
+            : "activation",
+      })
     }
   }
 

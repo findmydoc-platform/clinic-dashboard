@@ -1,3 +1,7 @@
+import {
+  createControlledDoctorProfileProvider,
+  resetControlledDoctorProfileProvider,
+} from "@/features/clinic-dashboard/clinic-profile/server/controlled-doctor-profiles"
 import { NextRequest } from "next/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -41,10 +45,12 @@ describe("controlled clinic treatment BFF lifecycle", () => {
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "publishable-key")
     vi.stubEnv("SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.co")
     resetControlledClinicTreatmentProviders()
+    resetControlledDoctorProfileProvider()
   })
 
   afterEach(() => {
     resetControlledClinicTreatmentProviders()
+    resetControlledDoctorProfileProvider()
     vi.unstubAllEnvs()
   })
 
@@ -61,6 +67,14 @@ describe("controlled clinic treatment BFF lifecycle", () => {
       offerings: expect.arrayContaining([expect.objectContaining({ id: created.id, price: 125 })]),
     })
 
+    const rejected = await handleClinicTreatmentUpdate(
+      request("PATCH", { active: true, expectedRevision: created.revision, price: 150 }, created.id),
+    )
+    expect(rejected.status).toBe(422)
+    await expect(rejected.json()).resolves.toEqual({ code: "ASSIGNMENT_REQUIRED" })
+    await createControlledDoctorProfileProvider().assignTreatments("controlled-doctor-1", [
+      { offeringId: created.id, specializationLevel: "specialist" },
+    ])
     const updatedResponse = await handleClinicTreatmentUpdate(
       request("PATCH", { active: true, expectedRevision: created.revision, price: 150 }, created.id),
     )

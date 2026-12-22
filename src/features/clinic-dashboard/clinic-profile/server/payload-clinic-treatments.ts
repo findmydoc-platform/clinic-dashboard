@@ -4,6 +4,7 @@ import { withWebsiteDeploymentAccess } from "@/lib/website-deployment-access"
 
 import { z } from "zod"
 import { validateEnvironment } from "@/lib/env"
+import { offerDetailsSchema } from "../model/offer-details"
 import type {
   ClinicTreatmentCreateInput,
   ClinicTreatmentOffering,
@@ -24,6 +25,7 @@ const masterTreatmentSchema = z.object({
 const offeringSchema = z.object({
   active: z.boolean(),
   id: z.string(),
+  offerDetails: offerDetailsSchema.optional(),
   priceEUR: z.number().nonnegative(),
   revision: z.string().datetime({ offset: true }),
   treatment: masterTreatmentSchema,
@@ -33,7 +35,9 @@ const snapshotSchema = z.object({
   offerings: z.array(offeringSchema),
 })
 
-type PayloadResponse = Readonly<{ ok: true; value: unknown }> | Readonly<{ ok: false; status?: number }>
+type PayloadResponse =
+  | Readonly<{ ok: true; value: unknown }>
+  | Readonly<{ ok: false; assignmentRequired?: boolean; status?: number }>
 
 function endpoint(clinicId: string) {
   return new URL(
@@ -46,6 +50,7 @@ function requestHeaders(accessToken: string) {
   return {
     Accept: "application/json",
     "X-Findmydoc-Clinic-Scope-Contract": "clinic-scope-v1",
+    "X-Findmydoc-Clinic-Treatments-Contract": "clinic-treatments-v2",
     Authorization: `Bearer ${accessToken}`,
   }
 }
@@ -82,7 +87,14 @@ async function requestPayloadJson(
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
     })
-    if (!response.ok) return { ok: false, status: response.status }
+    if (!response.ok) {
+      const failure = response.status === 422 ? await response.json().catch(() => null) : null
+      return {
+        ok: false,
+        status: response.status,
+        assignmentRequired: failure?.error?.code === "ASSIGNMENT_REQUIRED",
+      }
+    }
     return { ok: true, value: await response.json().catch(() => null) }
   } catch {
     return { ok: false }
@@ -105,6 +117,7 @@ function mapOffering(offering: z.infer<typeof offeringSchema>): ClinicTreatmentO
   return {
     active: offering.active,
     id: offering.id,
+    offerDetails: offering.offerDetails,
     price: offering.priceEUR,
     revision: offering.revision,
     treatment: mapMasterTreatment(offering.treatment),
@@ -124,6 +137,7 @@ export function createPayloadClinicTreatmentProvider(
         target,
         accessToken,
         mutationInit("POST", {
+          offerDetails: input.offerDetails,
           priceEUR: input.price,
           treatmentId: input.treatmentId,
         }),
@@ -159,12 +173,17 @@ export function createPayloadClinicTreatmentProvider(
         mutationInit("PATCH", {
           active: input.active,
           expectedRevision: input.expectedRevision,
+          offerDetails: input.offerDetails,
           offeringId,
           priceEUR: input.price,
         }),
         fetcher,
       )
-      if (!response.ok) return { error: changeErrorForStatus(response.status), ok: false }
+      if (!response.ok)
+        return {
+          error: response.assignmentRequired ? "assignment-required" : changeErrorForStatus(response.status),
+          ok: false,
+        }
       const parsed = offeringSchema.safeParse(response.value)
       return parsed.success
         ? { ok: true, value: mapOffering(parsed.data) }

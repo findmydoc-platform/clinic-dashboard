@@ -38,6 +38,7 @@ function requestHeaders(accessToken: string) {
     Accept: "application/json",
     Authorization: `Bearer ${accessToken}`,
     ...clinicDashboardContractHeaders(),
+    "X-Findmydoc-Clinic-Profile-Contract": "clinic-profile-v2",
   }
 }
 

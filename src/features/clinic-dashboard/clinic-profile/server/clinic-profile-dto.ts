@@ -1,6 +1,7 @@
 import "server-only"
 
 import { z } from "zod"
+import { visitInformationSchema } from "../model/visit-information"
 import {
   clinicProfileSourceFieldLimits,
   clinicProfileSupportedLanguageValues,
@@ -61,6 +62,7 @@ const draftInputSchema = z
     name: z.string().max(clinicProfileSourceFieldLimits.nameLength),
     openingHours: openingHoursSchema.optional(),
     supportedLanguages: supportedLanguagesSchema,
+    visitInformation: visitInformationSchema.optional(),
   })
   .strict()
 const revisionSchema = z.number().int().nonnegative()

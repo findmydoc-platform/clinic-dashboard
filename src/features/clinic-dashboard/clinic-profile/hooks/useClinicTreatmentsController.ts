@@ -143,9 +143,14 @@ export function useClinicTreatmentsController({
           ? await commands.updateTreatment(selectedOffering.id, {
               active: input.active,
               expectedRevision: selectedOffering.revision,
+              offerDetails: input.offerDetails,
               price: input.price,
             })
-          : await commands.createTreatment({ price: input.price, treatmentId: input.treatmentId })
+          : await commands.createTreatment({
+              offerDetails: input.offerDetails,
+              price: input.price,
+              treatmentId: input.treatmentId,
+            })
         if (activeCommands.current !== commands) return false
         const nextSnapshot = {
           ...snapshot,
@@ -162,6 +167,10 @@ export function useClinicTreatmentsController({
         return true
       } catch (error) {
         if (activeCommands.current !== commands) return false
+        if (error instanceof ClinicTreatmentCommandError && error.code === "assignment-required") {
+          setDialogMessage("Assign this offer in a doctor’s profile before activating it.")
+          return false
+        }
         if (error instanceof ClinicTreatmentCommandError && error.code === "conflict") {
           const refreshed = await commands
             .loadTreatments()

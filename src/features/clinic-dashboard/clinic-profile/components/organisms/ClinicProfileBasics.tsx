@@ -3,19 +3,9 @@ import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { TagInput } from "@/components/ui/tag-input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  clinicProfileLanguageLabels,
-  type ClinicProfileValidationErrors,
-} from "../../model/clinic-profile-editing"
-import {
-  clinicProfileSupportedLanguageValues,
-  type ClinicProfileSupportedLanguage,
-} from "../../model/clinic-profile-source"
-
-const languageOptions = clinicProfileSupportedLanguageValues.map((value) => ({
-  label: clinicProfileLanguageLabels[value],
-  value,
-}))
+import type { ClinicProfileValidationErrors } from "../../model/clinic-profile-editing"
+import type { ClinicProfileSupportedLanguage } from "../../model/clinic-profile-source"
+import { clinicProfileLanguageLabels, clinicLanguageOptions } from "../../model/visit-information"
 
 type ClinicProfileBasicsProps = Readonly<{
   description: string
@@ -74,7 +64,7 @@ export function ClinicProfileBasics({
                 onValueChange={(values) =>
                   onLanguagesChange(values as readonly ClinicProfileSupportedLanguage[])
                 }
-                options={languageOptions}
+                options={clinicLanguageOptions}
                 placeholder="Select languages"
                 value={supportedLanguages}
               />

@@ -1,3 +1,4 @@
+import { clinicScopeId } from "@/lib/clinic-scope-id"
 import { z } from "zod"
 
 const clinicDashboardCapabilitySchema = z.enum([
@@ -41,11 +42,7 @@ export const clinicScopeBootstrapSchema = z
       .array(
         z
           .object({
-            id: z
-              .string()
-              .min(1)
-              .max(100)
-              .regex(/^[A-Za-z0-9._~-]+$/u),
+            id: clinicScopeId,
             name: z.string().trim().min(1),
             capabilities: clinicDashboardCapabilitiesSchema,
           })

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Locator } from "@playwright/test"
+import { expect, test, type Page } from "../fixtures/controlled-profile-scenario"
 
 async function signIn(page: Page) {
   await page.goto("/login")
@@ -21,6 +22,137 @@ async function switchClinic(page: Page) {
   const selector = page.getByRole("dialog", { name: "Edit doctor" }).getByLabel("Active clinic")
   await selector.selectOption("controlled-second-clinic")
 }
+
+async function fillRequiredDoctorFields(dialog: Locator, firstName: string, lastName: string) {
+  await dialog.getByRole("textbox", { name: "First name" }).fill(firstName)
+  await dialog.getByRole("textbox", { name: "Last name" }).fill(lastName)
+  await dialog.getByRole("combobox", { name: "Gender" }).selectOption("female")
+  const qualifications = dialog.getByRole("combobox", { name: "Qualifications" })
+  await qualifications.fill("MD")
+  await qualifications.press("Enter")
+  await dialog.getByRole("combobox", { name: "Languages" }).fill("Eng")
+  await dialog.getByRole("option", { name: "English" }).click()
+}
+
+test("staff assign an offer to an inactive doctor and see the saved team after reload", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 375, height: 812 })
+  await signIn(page)
+  await page.getByRole("button", { name: "Switch clinic location", exact: false }).click()
+  await page.getByRole("menuitem", { name: "Second Controlled Clinic", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Edit Noah Bennett" })).toBeVisible()
+  await page.getByRole("button", { name: "Add doctor" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add doctor" })
+  const addOffer = dialog.getByRole("button", { name: "Add treatment offer" })
+  await expect(addOffer).toBeVisible()
+  const active = dialog.getByRole("switch", { name: "Published profile" })
+  await expect(active).not.toBeChecked()
+  await fillRequiredDoctorFields(dialog, "Mina", "Ellis")
+  await active.click()
+  await dialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(active).toBeFocused()
+  await expect(active).toHaveAttribute("aria-invalid", "true")
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect
+      .poll(() => page.locator("html").evaluate((root) => root.classList.contains("dark")))
+      .toBe(colorScheme === "dark")
+    await active.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `output/playwright/doctor-assignments/activation-${colorScheme}.png` })
+  }
+  await active.click()
+  await addOffer.press("Enter")
+  const offer = dialog.getByRole("combobox", { name: "Treatment offer 1" })
+  const level = dialog.getByRole("combobox", { name: "Treatment specialization 1" })
+  await offer.selectOption("controlled-second-clinic-offering-1")
+  await expect(level).toHaveValue("")
+  await dialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(level).toBeFocused()
+  await level.selectOption("specialist")
+  for (const width of [320, 375, 640, 768, 1024, 1280]) {
+    const colorScheme = width === 320 || width === 640 || width === 1280 ? "dark" : "light"
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width, height: width === 640 ? 390 : 812 })
+    await expect
+      .poll(() => page.locator("html").evaluate((root) => root.classList.contains("dark")))
+      .toBe(colorScheme === "dark")
+    await level.scrollIntoViewIfNeeded()
+    await expect(level).toBeInViewport()
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: `output/playwright/doctor-assignments/select-${width}-${colorScheme}.png` })
+  }
+  await dialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(dialog).toBeHidden()
+  await page.reload()
+  await page.getByRole("button", { name: "Edit Mina Ellis" }).click()
+  const saved = page.getByRole("dialog", { name: "Edit doctor" })
+  await expect(saved.getByRole("switch", { name: "Published profile" })).not.toBeChecked()
+  const treatments = saved.getByRole("list", { name: "Assigned treatments" })
+  await expect(
+    treatments.getByRole("listitem").filter({ hasText: "Available controlled treatment" }),
+  ).toHaveCount(1)
+  await treatments.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: "output/playwright/doctor-assignments/assigned-1280-dark.png" })
+  await saved.getByRole("button", { name: "Cancel" }).click()
+  await page.getByRole("button", { name: "Edit Available controlled treatment", exact: true }).click()
+  const team = page
+    .getByRole("dialog", { name: "Edit treatment" })
+    .getByRole("list", { name: "Assigned doctors" })
+  await expect(team.getByRole("listitem").filter({ hasText: "Mina Ellis" })).toHaveCount(1)
+  await team.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: "output/playwright/doctor-assignments/team-1280-dark.png" })
+  await page.setViewportSize({ width: 320, height: 812 })
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect(page.locator("html")).not.toHaveClass(/dark/)
+  await team.scrollIntoViewIfNeeded()
+  await expect(team).toBeInViewport()
+  expect(await team.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: "output/playwright/doctor-assignments/team-320-light.png" })
+  expect(errors).toEqual([])
+})
+
+test("doctor assignment validation keeps the focused field and its error in view below a saved specialty", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
+  await page.emulateMedia({ colorScheme: "light" })
+  await page.setViewportSize({ width: 768, height: 1024 })
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await signIn(page)
+  await page.getByRole("button", { name: "Add doctor" }).click()
+  const createDialog = page.getByRole("dialog", { name: "Add doctor" })
+  await fillRequiredDoctorFields(createDialog, "Clara", "Levin")
+  await createDialog.getByRole("button", { name: "Add specialty" }).click()
+  await createDialog.getByRole("combobox", { name: "Specialty 1" }).selectOption("specialty-cardiology")
+  await createDialog.getByRole("combobox", { name: "Specialization level 1" }).selectOption("specialist")
+  await createDialog.getByRole("button", { name: "Add doctor" }).press("Enter")
+  await expect(createDialog).toBeHidden()
+  await page.getByRole("button", { name: "Edit Clara Levin" }).click()
+  const dialog = page.getByRole("dialog", { name: "Edit doctor" })
+  const assignments = dialog.getByRole("group", { name: "Treatment offers" })
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Shift+Tab")
+  await assignments.evaluate((element) => element.scrollIntoView({ block: "center" }))
+  await assignments.getByRole("button", { name: "Add treatment offer" }).press("Enter")
+  await assignments.getByRole("combobox", { name: "Treatment offer 1" }).selectOption("controlled-offering-1")
+  const level = assignments.getByRole("combobox", { name: /^Treatment specialization 1/u })
+  await dialog.getByRole("button", { name: "Save doctor" }).press("Enter")
+  await expect(level).toBeFocused()
+  await expect(level).toHaveAttribute("aria-invalid", "true")
+  await expect(level).toBeInViewport({ ratio: 1 })
+  await expect(assignments.getByRole("alert")).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: "output/playwright/doctor-assignments/validation-768-light.png" })
+  expect(errors).toEqual([])
+})
 
 test("doctor edits and protected switching stay bound to the selected clinic", async ({
   page,
@@ -149,4 +281,99 @@ test("doctor BFF rejects a foreign clinic and mismatched doctor under another el
     { status: 403, cache: "private, no-store" },
     { status: 404, cache: "private, no-store" },
   ])
+})
+
+test("staff must assign a replacement before unlinking the last active pair", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 320, height: 500 })
+  await signIn(page)
+  await page.getByRole("button", { name: "Switch clinic location", exact: false }).click()
+  await page.getByRole("menuitem", { name: "Second Controlled Clinic", exact: true }).click()
+  await page.getByRole("button", { name: "Edit Noah Bennett" }).click()
+  const unlink = page.getByRole("button", { name: "Unlink Available controlled treatment", exact: true })
+  await expect(unlink).toBeVisible()
+  const result = page.waitForResponse((response) => response.url().endsWith("/doctor-treatments/change"))
+  await unlink.press("Enter")
+  const response = await result
+  expect(response.status()).toBe(409)
+  expect(response.headers()["cache-control"]).toContain("no-store")
+  const block = page.getByRole("alertdialog", { name: "Replacement required" })
+  await expect(block.getByText(/assign.*active doctor/i)).toBeVisible()
+  await expect(block.getByRole("button", { name: "Back to editing" })).toBeFocused()
+  await page.screenshot({ path: "output/playwright/pairs/last-pair.png" })
+  await page.keyboard.press("Escape")
+  await expect(unlink).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Edit Available controlled treatment", exact: true }).click()
+  const offer = page.getByRole("dialog", { name: "Edit treatment" })
+  const active = offer.getByRole("checkbox", { name: "Publicly active" })
+  await active.uncheck()
+  await offer.getByRole("button", { name: "Save changes" }).press("Enter")
+  await expect(block).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(active).toBeChecked()
+  await expect(active).toBeFocused()
+  expect(errors).toEqual([])
+})
+
+test("staff review and cancel before confirming an unlink, then see the updated doctor and team", async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 320, height: 500 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await signIn(page)
+  await page.getByRole("button", { name: "Add doctor" }).click()
+  const create = page.getByRole("dialog", { name: "Add doctor" })
+  const lastName = testInfo.retry ? "Wilder" : "Hart"
+  await fillRequiredDoctorFields(create, "Pia", lastName)
+  await create.getByRole("button", { name: "Add treatment offer" }).click()
+  await create.getByRole("combobox", { name: "Treatment offer 1" }).selectOption("controlled-offering-1")
+  await create.getByRole("combobox", { name: /^Treatment specialization 1/ }).selectOption("specialist")
+  await create.getByRole("switch", { name: "Published profile" }).click()
+  await create.getByRole("button", { name: "Add doctor" }).click()
+  const name = `Pia ${lastName}`
+  const edit = page.getByRole("button", { name: `Edit ${name}` })
+  await edit.click()
+  const unlink = page.getByRole("button", { name: "Unlink Controlled treatment", exact: true })
+  const review = page.getByRole("alertdialog", { name: "Review deactivations" })
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expect
+      .poll(() => page.locator("html").evaluate((html) => html.classList.contains("dark")))
+      .toBe(colorScheme === "dark")
+    await unlink.press("Enter")
+    await expect(review.getByRole("listitem")).toContainText(name)
+    await expect(review.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await expect(review.getByRole("button", { name: "Confirm changes" })).toBeInViewport({ ratio: 1 })
+    expect(await review.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0)
+    await page.screenshot({ path: `output/playwright/pairs/preview-320-${colorScheme}.png` })
+    if (colorScheme === "light") {
+      await page.keyboard.press("Escape")
+      await expect(unlink).toBeFocused()
+    }
+  }
+  await page.keyboard.press("Tab")
+  await expect(review.getByRole("button", { name: "Confirm changes" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(review).toBeHidden()
+  await expect(edit.locator("..").getByText("Inactive", { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole("button", { name: "Edit Amelia Carter" })
+      .locator("..")
+      .getByText("Active", { exact: true }),
+  ).toBeVisible()
+  await page.getByRole("button", { name: "Edit Controlled treatment", exact: true }).click()
+  const team = page.getByRole("list", { name: "Assigned doctors" })
+  await expect(team).not.toContainText(name)
+  await expect(team).toContainText("Amelia Carter")
+  expect(errors).toEqual([])
 })
