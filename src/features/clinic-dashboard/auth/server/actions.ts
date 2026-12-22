@@ -194,7 +194,9 @@ export async function handleClinicDashboardLogin(request: NextRequest) {
     const response = privateJson({ redirectTo })
     clearCsrfCookie(response)
     clearCompletionGrantCookie(response)
-    return applyClient(response, routeClient)
+    return routeClient.applyToResponse(response, {
+      preserveSession: access.status === "temporarily-unavailable",
+    })
   }
 
   await routeClient.client.auth.signOut({ scope: "local" }).catch(() => undefined)
@@ -253,7 +255,11 @@ export async function handleClinicDashboardReauthenticate(request: NextRequest) 
     return applyClient(errorResponse("REQUEST_REJECTED", 403), routeClient)
   }
 
-  const currentSession = await readVerifiedSupabaseSession(routeClient.client).catch(() => undefined)
+  const currentSession = await readVerifiedSupabaseSession(routeClient.client, "propagate").catch(
+    () => "unavailable" as const,
+  )
+  if (currentSession === "unavailable")
+    return applyClient(errorResponse("AUTH_TEMPORARILY_UNAVAILABLE", 503), routeClient)
   if (!currentSession?.isClinicAccount) {
     return applyClient(errorResponse("ACCOUNT_UNAVAILABLE", 401), routeClient)
   }

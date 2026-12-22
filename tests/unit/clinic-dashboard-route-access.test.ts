@@ -222,6 +222,15 @@ describe.each([
     },
   )
 
+  it("blocks clinic data without ending the session if final verification fails", async () => {
+    setAccess(approvedAccess(["clinic-profile:view"]))
+    const verify = controlled ? mocks.getClinicDashboardSession : mocks.readVerifiedSupabaseSession
+    verify.mockRejectedValueOnce(new Error("provider unavailable"))
+    const result = await resolveClinicDashboardRouteAccess(request, "clinic-profile:view", "clinic-1")
+    expect(result.status).toBe("temporarily-unavailable")
+    expect(result).not.toHaveProperty("accessToken")
+  })
+
   it("requires a verified session even when clinic access was approved", async () => {
     setAccess(approvedAccess(["clinic-profile:view"]))
     mocks.getClinicDashboardSession.mockResolvedValue(undefined)

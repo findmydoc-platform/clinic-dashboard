@@ -64,7 +64,7 @@ The architecture keeps these responsibilities separate:
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | Environment contract         | Validate Dashboard origin, exact Supabase project URL, publishable key, Payload API URL, and environment pairing at startup.   | Deriving trust from an unchecked request `Host` header.                                  |
 | Server Supabase factory      | Create one cookie-aware client per request and expose login, callback, refresh, logout, and current-session operations.        | Global clients, browser clients, service-role operations, or shared user state.          |
-| Session cookie adapter       | Read request cookies and apply every returned cookie and cache header to the final response.                                   | Exposing access or refresh tokens to Client Components.                                  |
+| Session cookie adapter       | Read request cookies and apply session changes and private cache headers to the final response.                                | Exposing access or refresh tokens to Client Components.                                  |
 | Domain provider composition  | Bind a verified token request-locally and select each approved domain's Controlled or Payload provider in one place.           | Dynamic registration, route logic, automatic fallback, or Controlled data when deployed. |
 | Domain provider contract     | Expose meaningful typed reads and changes with closed sanitized results for one live domain.                                   | Transport sequences, UI state, raw upstream documents, or broad repository operations.   |
 | Server-only provider adapter | Send the current access token to exact Payload resources, validate responses, minimize DTOs, and map upstream failures.        | Direct database access or accepting browser-provided Payload paths.                      |
@@ -79,14 +79,14 @@ Storybook.
 - Supabase owns the access and refresh session.
 - The Dashboard stores session material only in host-bound cookies with `HttpOnly`, `Path=/`, and no `Domain`
   attribute. Deployed environments require `Secure`; `SameSite=Lax` supports top-level email callbacks.
-- Authentication and refresh responses copy every cookie mutation and cache-control header returned by the Supabase
-  server client.
+- The cookie adapter keeps successful rotations together, including cleanup of obsolete chunks. During a temporary
+  outage it discards a standalone session deletion from the provider. Cache headers still apply.
 - Any response that reads, refreshes, establishes, or clears a session uses `Cache-Control: private, no-store`, with
   compatible `Pragma` and `Expires` headers where required.
 - Supabase and request-specific state are created per request. No module-level user client or session cache exists.
 - Browser application code receives neither access nor refresh token and creates no Supabase browser client.
-- A Payload `401` may trigger one controlled refresh and retry. A second `401` or a returned Supabase refresh error
-  clears the local session and enters the login state. A Payload bootstrap `403` or `503` preserves the session.
+- A Payload `401` allows one refresh and retry. A second `401`, a confirmed invalid session or a successful check
+  with no session leads to login. A Payload `403` or `503` preserves the session.
 
 ## Authentication Routes
 
@@ -121,13 +121,10 @@ so a later page reload can recover a new session failure. Without JavaScript the
 This prevents automatic recovery loops. A confirmed `403` or Payload outage preserves the session and opens
 the existing access or temporary-service state.
 
-Writable bootstrap and capability Route Handlers retain their own one-refresh-and-retry behavior. Every recovery
-response propagates the Supabase cookie changes and private cache headers. Invalid session cleanup explicitly expires
-all incoming Dashboard auth-cookie chunks, including when local sign-out fails.
-
-The existing resolver treats a returned Supabase refresh error as an invalid session and signs out locally. Distinguishing
-temporary Supabase refresh failures from proven invalid credentials remains a separate contract alignment item; issue
-[#162](https://github.com/findmydoc-platform/clinic-dashboard/issues/162) does not change that classification.
+Writable bootstrap and capability Route Handlers also retry once. A timeout, an unexpected provider error or a failed
+verification during recovery blocks access and allows another attempt. The recovery form redirects to
+`/access?state=temporarily-unavailable`. The bootstrap API returns `503`. Neither signs the user out. For a confirmed
+invalid session, recovery expires every incoming Dashboard auth-cookie chunk even if local sign-out fails.
 
 The Dashboard owns these same-origin contracts:
 
@@ -458,11 +455,12 @@ this local UI/BFF behavior, not real Preview authorization or acceptance.
 The website bootstrap exposes three stable upstream errors that the Dashboard must preserve without displaying raw
 upstream details:
 
-| Payload bootstrap response                            | Meaning                                                                             | Dashboard behavior                                                                                            |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `401` with `CLINIC_DASHBOARD_UNAUTHORIZED`            | Missing or invalid Bearer token, wrong principal type, or no matching clinic staff. | Attempt one controlled session refresh; persistent failure clears invalid cookies and enters the login state. |
-| `403` with `CLINIC_DASHBOARD_ACCESS_DENIED`           | Clinic staff is ineligible for Dashboard access.                                    | Preserve the session and render the appropriate access state without clinic data.                             |
-| `503` with `CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE` | Supabase or Payload is temporarily unavailable.                                     | Preserve the session and render a retryable service state rather than logging the user out.                   |
+| Payload bootstrap response                            | Meaning                                                                                       | Dashboard behavior                                                                                            |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `401` with `CLINIC_DASHBOARD_UNAUTHORIZED`            | Missing or invalid Bearer token, wrong principal type, or no matching clinic staff.           | Attempt one controlled session refresh; persistent failure clears invalid cookies and enters the login state. |
+| `403` with `CLINIC_DASHBOARD_ACCESS_DENIED`           | Clinic staff is ineligible for Dashboard access.                                              | Preserve the session and render the appropriate access state without clinic data.                             |
+| `503` with `CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE` | Another upstream service failed or the cause is uncertain.                                    | Preserve the session and offer a retry.                                                                       |
+| `503` with `DATABASE_TEMPORARILY_UNAVAILABLE`         | Website identified a database outage during initialization, identity lookup or clinic access. | Preserve the session and offer the same retry.                                                                |
 
 An eligible staff member without an available clinic receives `200` with `clinics: []`. The Dashboard preserves the session and shows a restricted workspace.
 
@@ -481,16 +479,16 @@ The route determines the browser-facing status:
 
 Other BFF boundary cases:
 
-| Condition                                                                    | BFF behavior                                                                                                    | Required UI state                                               |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| No session or invalid session after one refresh                              | Return `401`, clear invalid cookies.                                                                            | Login required; preserve only a validated relative destination. |
-| Valid identity without a matching clinic principal                           | Return `401`; do not provision staff.                                                                           | Account unavailable without exposing internal identity details. |
-| Ineligible staff or forbidden clinic or capability on a protected data route | Return `403`; preserve session.                                                                                 | Access pending, denied, or unavailable as a controlled state.   |
-| Invalid or expired TokenHash link                                            | Clear incomplete auth state and return a sanitized auth error.                                                  | Login screen with a retry action.                               |
-| Invalid input                                                                | Return `400` with a stable safe error code.                                                                     | Field or command error without raw upstream details.            |
-| Business conflict                                                            | Return `409` with a stable safe error code.                                                                     | Refresh or resolve the changed state.                           |
-| Supabase returns a refresh error                                             | The current resolver signs out locally. Temporary and invalid-session refresh errors are not distinguished yet. | Login state for this resolver result.                           |
-| Origin or CSRF rejection                                                     | Return `403` without an upstream call.                                                                          | Generic rejected-request state; no sensitive detail.            |
+| Condition                                                                    | BFF behavior                                                   | Required UI state                                               |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
+| No session or invalid session after one refresh                              | Return `401`, clear invalid cookies.                           | Login required; preserve only a validated relative destination. |
+| Valid identity without a matching clinic principal                           | Return `401`; do not provision staff.                          | Account unavailable without exposing internal identity details. |
+| Ineligible staff or forbidden clinic or capability on a protected data route | Return `403`; preserve session.                                | Access pending, denied, or unavailable as a controlled state.   |
+| Invalid or expired TokenHash link                                            | Clear incomplete auth state and return a sanitized auth error. | Login screen with a retry action.                               |
+| Invalid input                                                                | Return `400` with a stable safe error code.                    | Field or command error without raw upstream details.            |
+| Business conflict                                                            | Return `409` with a stable safe error code.                    | Refresh or resolve the changed state.                           |
+| Temporary or uncertain Supabase refresh or verification failure              | Block access and retain session cookies.                       | Retry when the service recovers.                                |
+| Origin or CSRF rejection                                                     | Return `403` without an upstream call.                         | Generic rejected-request state; no sensitive detail.            |
 
 All protected pages require explicit loading, empty, forbidden, expired-session, and upstream-unavailable states.
 

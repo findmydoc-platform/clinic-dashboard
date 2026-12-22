@@ -31,9 +31,10 @@ export async function resolveClinicDashboardRouteAccess(
     targetClinicId ??
     /^\/api\/dashboard\/clinics\/([A-Za-z0-9._~-]{1,100})\//u.exec(request.nextUrl.pathname)?.[1]
   if (isControlledAuthTestMode()) {
-    const session = await getClinicDashboardSession(request.cookies)
-    const access = await resolveAccessForSession(session)
     const applyToResponse = (response: NextResponse) => response
+    const session = await getClinicDashboardSession(request.cookies).catch(() => "unavailable" as const)
+    if (session === "unavailable") return { applyToResponse, status: "temporarily-unavailable" }
+    const access = await resolveAccessForSession(session)
 
     if (access.status === "approved") {
       const clinic = access.context.clinics.find(({ id }) => id === requestedClinicId)
@@ -66,7 +67,11 @@ export async function resolveClinicDashboardRouteAccess(
     return { applyToResponse: routeClient.applyToResponse, status: "denied" }
   }
 
-  const session = await readVerifiedSupabaseSession(routeClient.client)
+  const session = await readVerifiedSupabaseSession(routeClient.client, "propagate").catch(
+    () => "unavailable" as const,
+  )
+  if (session === "unavailable")
+    return { applyToResponse: routeClient.applyToResponse, status: "temporarily-unavailable" }
   return session
     ? {
         accessToken: session.accessToken,
@@ -94,7 +99,8 @@ export async function resolveClinicDashboardPersonalRouteAccess(request: NextReq
   if (access.status !== "approved") return { applyToResponse, status: access.status } as const
   const session = controlled
     ? await getClinicDashboardSession(request.cookies)
-    : await readVerifiedSupabaseSession(routeClient!.client)
+    : await readVerifiedSupabaseSession(routeClient!.client, "propagate").catch(() => "unavailable" as const)
+  if (session === "unavailable") return { applyToResponse, status: "temporarily-unavailable" } as const
   return session
     ? ({
         applyToResponse,

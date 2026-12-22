@@ -72,7 +72,7 @@ describe("normal server clinic access through profile reads", () => {
     vi.stubEnv("CLINIC_DASHBOARD_AUTH_TEST_MODE", undefined)
     vi.stubEnv("CSRF_SIGNING_SECRET", "synthetic-csrf-signing-secret-for-tests-only")
     vi.stubEnv("DASHBOARD_ORIGIN", "http://localhost:3000")
-    vi.stubEnv("PAYLOAD_API_URL", "https://payload.example.invalid")
+    vi.stubEnv("PAYLOAD_API_URL", "https://preview.findmydoc.eu")
     vi.stubEnv("SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.co")
     vi.stubEnv("EXPECTED_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "synthetic-publishable-key")
@@ -109,7 +109,7 @@ describe("normal server clinic access through profile reads", () => {
     expect(createProvider).toHaveBeenCalledExactlyOnceWith("synthetic-access-token", "clinic-2")
     expect(loadSnapshot).toHaveBeenCalledOnce()
     expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      new URL("https://payload.example.invalid/api/clinic-dashboard/bootstrap"),
+      new URL("https://preview.findmydoc.eu/api/clinic-dashboard/bootstrap"),
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: "Bearer synthetic-access-token" }),
       }),
@@ -134,10 +134,13 @@ describe("normal server clinic access through profile reads", () => {
     expect(loadSnapshot).not.toHaveBeenCalled()
   })
 
-  it("rejects an unverified session without fetching bootstrap or reading clinic data", async () => {
-    supabase.auth.getClaims.mockResolvedValue({ data: null, error: new Error("Synthetic invalid session") })
+  it.each([
+    { status: 401, error: Object.assign(new Error("invalid"), { code: "session_expired" }) },
+    { status: 503, error: new Error("unavailable") },
+  ])("returns $status without reading clinic data if verification fails", async ({ status, error }) => {
+    supabase.auth.getClaims.mockResolvedValue({ data: null, error })
     const response = await load()
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(status)
     expect(fetcher).not.toHaveBeenCalled()
     expect(createProvider).not.toHaveBeenCalled()
     expect(loadSnapshot).not.toHaveBeenCalled()
@@ -146,6 +149,7 @@ describe("normal server clinic access through profile reads", () => {
   it.each([
     { status: 403, code: "CLINIC_DASHBOARD_ACCESS_DENIED" },
     { status: 503, code: "CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE" },
+    { status: 503, code: "DATABASE_TEMPORARILY_UNAVAILABLE" },
   ])("preserves a bootstrap $status without reading clinic data", async ({ status, code }) => {
     fetcher.mockResolvedValue(
       Response.json({ error: { code } }, { status, headers: privateBootstrapHeaders }),

@@ -88,7 +88,7 @@ export async function handleClinicDashboardSessionRecovery(request: NextRequest)
   let completedAttempt: string | undefined
   try {
     const session = routeClient
-      ? await readVerifiedSupabaseSession(routeClient.client)
+      ? await readVerifiedSupabaseSession(routeClient.client, "propagate")
       : await getClinicDashboardSession(request.cookies)
     const terminal =
       session && parsed.data.mode === "clear" && validAttempt(session, returnTarget, parsed.data.attempt)
@@ -98,7 +98,9 @@ export async function handleClinicDashboardSessionRecovery(request: NextRequest)
         ? await resolveAccessForSession(session)
         : await refreshClinicDashboardAccess(routeClient.client)
     if (access.status === "approved") {
-      const renewed = routeClient ? await readVerifiedSupabaseSession(routeClient.client) : session
+      const renewed = routeClient
+        ? await readVerifiedSupabaseSession(routeClient.client, "propagate")
+        : session
       if (renewed) completedAttempt = createAttempt(renewed, returnTarget)
       else access = { status: "unauthenticated" } as const
     }
@@ -118,7 +120,10 @@ export async function handleClinicDashboardSessionRecovery(request: NextRequest)
   if (access.status === "unauthenticated" || access.status === "unauthorized") {
     if (routeClient) await routeClient.client.auth.signOut({ scope: "local" }).catch(() => undefined)
   }
-  if (routeClient) response = routeClient.applyToResponse(response)
+  if (routeClient)
+    response = routeClient.applyToResponse(response, {
+      preserveSession: access.status === "temporarily-unavailable",
+    })
   if (access.status === "unauthenticated" || access.status === "unauthorized") {
     clearDashboardAuthCookies(request, response)
     if (controlled) clearControlledSessionCookie(response)

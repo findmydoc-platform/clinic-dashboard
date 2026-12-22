@@ -59,17 +59,25 @@ function createConfiguredClient(
   })
 }
 
+function isAuthCookie({ name }: CookieMutation) {
+  return name === AUTH_COOKIE_NAME || name.startsWith(`${AUTH_COOKIE_NAME}.`)
+}
+
+function writesSession(cookie: CookieMutation) {
+  return isAuthCookie(cookie) && cookie.value !== "" && cookie.options.maxAge !== 0
+}
+
 export type RouteSupabaseClient = Readonly<{
-  applyToResponse: (response: NextResponse) => NextResponse
+  applyToResponse: (response: NextResponse, options?: { preserveSession?: boolean }) => NextResponse
   client: SupabaseClient
 }>
 
 export function createRouteSupabaseClient(request: NextRequest): RouteSupabaseClient {
-  const cookieMutations: CookieMutation[] = []
+  const batches: CookieMutation[][] = []
   const responseHeaders = new Headers()
   const client = createConfiguredClient(request.cookies, (cookies, headers) => {
-    cookieMutations.push(
-      ...cookies.map(({ name, options, value }) => ({
+    batches.push(
+      cookies.map(({ name, options, value }) => ({
         name,
         options: normalizeCookieOptions(options),
         value,
@@ -79,19 +87,16 @@ export function createRouteSupabaseClient(request: NextRequest): RouteSupabaseCl
   })
 
   return {
-    applyToResponse(response) {
+    applyToResponse(response, { preserveSession = response.status === 503 } = {}) {
+      const cookieMutations = batches.flatMap((batch) =>
+        preserveSession && !batch.some(writesSession)
+          ? batch.filter((cookie) => !isAuthCookie(cookie))
+          : batch,
+      )
       for (const { name, options, value } of cookieMutations) {
         response.cookies.set({ name, value, ...options })
       }
-      if (
-        !response.cookies.has(CLINIC_DASHBOARD_CSRF_COOKIE) &&
-        cookieMutations.some(
-          ({ name, value, options }) =>
-            (name === AUTH_COOKIE_NAME || name.startsWith(`${AUTH_COOKIE_NAME}.`)) &&
-            value &&
-            options.maxAge !== 0,
-        )
-      ) {
+      if (!response.cookies.has(CLINIC_DASHBOARD_CSRF_COOKIE) && cookieMutations.some(writesSession)) {
         const renewed = new NextRequest(request.url, { headers: request.headers })
         for (const cookie of response.cookies.getAll()) {
           if (cookie.name !== AUTH_COOKIE_NAME && !cookie.name.startsWith(`${AUTH_COOKIE_NAME}.`)) continue

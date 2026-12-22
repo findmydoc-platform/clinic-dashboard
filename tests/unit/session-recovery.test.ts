@@ -66,7 +66,7 @@ function bootstrap(status = 200) {
   )
 }
 
-function installClient({ refreshFails = false, losesSession = false } = {}) {
+function installClient({ refreshFails = false, losesSession = false, unavailable = false } = {}) {
   let token = "old-token"
   const auth = {
     getClaims: vi.fn(async () => ({
@@ -81,7 +81,11 @@ function installClient({ refreshFails = false, losesSession = false } = {}) {
   }
   mocks.createServerClient.mockImplementation((_url, _key, options) => {
     auth.refreshSession.mockImplementation(async () => {
-      if (refreshFails) return { error: new Error("invalid refresh") }
+      if (refreshFails) return { error: { code: "refresh_token_not_found" } }
+      if (unavailable) {
+        options.cookies.setAll([{ name: "clinic-dashboard-auth", value: "", options: { maxAge: 0 } }], {})
+        return { error: { status: 503 } }
+      }
       token = "new-token"
       if (losesSession) auth.getClaims.mockResolvedValue({ data: { claims: null }, error: null } as never)
       options.cookies.setAll(
@@ -132,6 +136,17 @@ describe("initial-read session recovery", () => {
     expect(response.headers.get("set-cookie")).not.toContain("Domain=")
     expect(response.headers.get("cache-control")).toBe("private, no-store")
     expect(auth.signOut).not.toHaveBeenCalled()
+  })
+
+  it("keeps the browser session when the provider queues deletion during a temporary failure", async () => {
+    const auth = installClient({ unavailable: true })
+    const response = await POST(request())
+    expect(response.status).toBe(303)
+    expect(response.headers.get("location")).toBe(`${origin}/access?state=temporarily-unavailable`)
+    expect(response.cookies.get("clinic-dashboard-auth")).toBeUndefined()
+    expect(response.cookies.get("clinic-dashboard-auth.0")).toBeUndefined()
+    expect(auth.signOut).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it.each(["refresh", "clear"])("clears all auth chunks after rejection in %s mode", async (mode) => {
