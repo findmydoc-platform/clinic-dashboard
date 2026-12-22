@@ -77,6 +77,25 @@ export function TreatmentDialog({
   const [active, setActive] = useState(initialTreatment?.active ?? false)
   const initialDetails = offerDetailsDraft(initialTreatment?.offerDetails)
   const [details, setDetails] = useState(initialDetails)
+  const [baseline, setBaseline] = useState(initialTreatment)
+  const [conflicts, setConflicts] = useState<string[]>([])
+  if (initialTreatment && baseline?.revision !== initialTreatment.revision) {
+    const changed: string[] = []
+    const before = offerDetailsDraft(baseline?.offerDetails)
+    const merged = { ...details }
+    for (const [key, label] of offerFields) {
+      if (details[key] === before[key]) merged[key] = initialDetails[key]
+      else if (before[key] !== initialDetails[key] && details[key] !== initialDetails[key])
+        changed.push(label)
+    }
+    const latestPrice = String(initialTreatment.price)
+    if (price === String(baseline?.price ?? "")) setPrice(latestPrice)
+    else if (initialTreatment.price !== baseline?.price && price !== latestPrice) changed.push("Price (EUR)")
+    if (active === (baseline?.active ?? false)) setActive(initialTreatment.active)
+    setDetails(merged)
+    setBaseline(initialTreatment)
+    setConflicts(changed)
+  }
   const detailsChanged = offerFields.some(([key]) => details[key] !== initialDetails[key])
   const parsedDetails = parseOfferDetails(details)
   const isCreating = !initialTreatment
@@ -259,6 +278,11 @@ export function TreatmentDialog({
           {navigationNotice ? (
             <p className="mb-3 text-sm font-bold text-[var(--destructive)]" role="alert">
               {navigationNotice}
+            </p>
+          ) : null}
+          {conflicts.length ? (
+            <p role="alert" className="text-sm font-bold text-[var(--destructive)]">
+              Another editor also changed {conflicts.join(", ")}. Saving will replace their values with yours.
             </p>
           ) : null}
           {message ? (
