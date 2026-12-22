@@ -94,6 +94,12 @@ Storybook.
 
 The Proxy verifies the Supabase session before a protected page renders. Supabase may renew an expired session during
 that verification; this is separate from the explicit recovery triggered by a Payload bootstrap `401`.
+
+If verification fails temporarily with a session cookie present, the Proxy keeps the cookie and redirects protected
+page requests to `/access?state=temporarily-unavailable`. The access page rechecks the session independently. A
+continuing outage shows the retry action without loading clinic data or redirecting again. A cookie alone never
+grants access. An absent session or a confirmed invalid token, including Supabase's `invalid_jwt`, leads to login.
+
 For API `POST`, `PUT`, `PATCH`, and `DELETE`, the Proxy preserves the incoming auth cookies. The owning Route Handler
 checks submitted origin and session-bound CSRF before verifying or refreshing the current session and authorizing
 the command. A session refresh therefore cannot invalidate that same request's already submitted CSRF proof.

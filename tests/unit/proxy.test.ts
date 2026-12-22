@@ -88,6 +88,40 @@ describe("proxy route and cache contract", () => {
     expectPrivate(response)
   })
 
+  it("keeps a temporary verification failure away from protected data without redirecting to login", async () => {
+    getClaimsMock.mockRejectedValueOnce(new Error("provider unavailable"))
+    const response = await proxy(
+      new NextRequest("http://localhost:3000/", {
+        headers: { cookie: "clinic-dashboard-auth.0=old-chunk" },
+      }),
+    )
+    expect(response.status).toBe(307)
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/access?state=temporarily-unavailable",
+    )
+    expectPrivate(response)
+  })
+
+  it("does not grant a retry page to an anonymous request during an outage", async () => {
+    getClaimsMock.mockRejectedValueOnce(new Error("provider unavailable"))
+    const response = await proxy(
+      new NextRequest("http://localhost:3000/access?state=temporarily-unavailable"),
+    )
+    expect(response.headers.get("location")).toBe("http://localhost:3000/login")
+    expectPrivate(response)
+  })
+
+  it("requires login for a rejected JWT even on the retry page", async () => {
+    getClaimsMock.mockResolvedValueOnce({ data: null, error: { code: "invalid_jwt" } })
+    const response = await proxy(
+      new NextRequest("http://localhost:3000/access?state=temporarily-unavailable", {
+        headers: { cookie: "clinic-dashboard-auth=invalid" },
+      }),
+    )
+    expect(response.headers.get("location")).toBe("http://localhost:3000/login")
+    expectPrivate(response)
+  })
+
   it("redirects an unauthenticated protected page and preserves private headers", async () => {
     const response = await proxy(new NextRequest("http://localhost:3000/"))
     expect(response.status).toBe(307)

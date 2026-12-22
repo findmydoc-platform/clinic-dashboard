@@ -25,7 +25,12 @@ export async function resolveAccessForSession(
 export const getClinicDashboardAccess = cache(
   async (): Promise<ClinicDashboardAccessResult | Readonly<{ status: "recovery-required" }>> => {
     const cookieStore = await cookies()
-    const session = await getClinicDashboardSession(cookieStore)
+    let session
+    try {
+      session = await getClinicDashboardSession(cookieStore, "propagate")
+    } catch (error) {
+      return { status: isInvalidSessionError(error) ? "unauthenticated" : "temporarily-unavailable" }
+    }
     if (!session) return { status: "unauthenticated" }
     if (!session.isClinicAccount) return { status: "unauthorized" }
     const access = await fetchClinicDashboardBootstrap(session.accessToken)

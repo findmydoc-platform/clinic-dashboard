@@ -59,7 +59,7 @@ function createConfiguredClient(
   })
 }
 
-function isAuthCookie({ name }: CookieMutation) {
+function isAuthCookie({ name }: Pick<CookieMutation, "name">) {
   return name === AUTH_COOKIE_NAME || name.startsWith(`${AUTH_COOKIE_NAME}.`)
 }
 
@@ -67,12 +67,7 @@ function writesSession(cookie: CookieMutation) {
   return isAuthCookie(cookie) && cookie.value !== "" && cookie.options.maxAge !== 0
 }
 
-export type RouteSupabaseClient = Readonly<{
-  applyToResponse: (response: NextResponse, options?: { preserveSession: boolean }) => NextResponse
-  client: SupabaseClient
-}>
-
-export function createRouteSupabaseClient(request: NextRequest): RouteSupabaseClient {
+function createWritableClient(request: NextRequest) {
   const batches: CookieMutation[][] = []
   const responseHeaders = new Headers()
   const client = createConfiguredClient(request.cookies, (cookies, headers) => {
@@ -87,19 +82,35 @@ export function createRouteSupabaseClient(request: NextRequest): RouteSupabaseCl
   })
 
   return {
-    applyToResponse(response, options) {
-      const cookieMutations = batches.flatMap((batch) =>
-        options?.preserveSession && !batch.some(writesSession)
+    client,
+    responseHeaders,
+    mutations(preserveSession = false) {
+      return batches.flatMap((batch) =>
+        preserveSession && !batch.some(writesSession)
           ? batch.filter((cookie) => !isAuthCookie(cookie))
           : batch,
       )
+    },
+  }
+}
+
+export type RouteSupabaseClient = Readonly<{
+  applyToResponse: (response: NextResponse, options?: { preserveSession: boolean }) => NextResponse
+  client: SupabaseClient
+}>
+
+export function createRouteSupabaseClient(request: NextRequest): RouteSupabaseClient {
+  const { client, mutations, responseHeaders } = createWritableClient(request)
+  return {
+    applyToResponse(response, options) {
+      const cookieMutations = mutations(options?.preserveSession)
       for (const { name, options, value } of cookieMutations) {
         response.cookies.set({ name, value, ...options })
       }
       if (!response.cookies.has(CLINIC_DASHBOARD_CSRF_COOKIE) && cookieMutations.some(writesSession)) {
         const renewed = new NextRequest(request.url, { headers: request.headers })
         for (const cookie of response.cookies.getAll()) {
-          if (cookie.name !== AUTH_COOKIE_NAME && !cookie.name.startsWith(`${AUTH_COOKIE_NAME}.`)) continue
+          if (!isAuthCookie(cookie)) continue
           if (cookie.maxAge === 0) renewed.cookies.delete(cookie.name)
           else renewed.cookies.set(cookie.name, cookie.value)
         }
@@ -117,25 +128,22 @@ export function createReadOnlySupabaseClient(cookieSource: CookieSource) {
   return createConfiguredClient(cookieSource)
 }
 
-export type ProxySupabaseClient = Readonly<{
-  client: SupabaseClient
-  getResponse: () => NextResponse
-}>
-
-export function createProxySupabaseClient(request: NextRequest): ProxySupabaseClient {
-  let response = createProxyResponse(request)
-  const client = createConfiguredClient(request.cookies, (cookies, headers) => {
-    for (const { name, value } of cookies) request.cookies.set(name, value)
-    response = createProxyResponse(request)
-    for (const { name, options, value } of cookies) {
-      response.cookies.set({ name, value, ...normalizeCookieOptions(options) })
-    }
-    for (const [name, value] of Object.entries(headers)) response.headers.set(name, value)
-  })
-
+export function createProxySupabaseClient(request: NextRequest) {
+  const { client, mutations, responseHeaders } = createWritableClient(request)
   return {
     client,
-    getResponse: () => response,
+    hasSessionCookie: request.cookies.getAll().some((cookie) => isAuthCookie(cookie) && cookie.value),
+    getResponse(preserveSession: boolean) {
+      const cookies = mutations(preserveSession)
+      for (const { name, value, options } of cookies) {
+        if (options.maxAge === 0 || !value) request.cookies.delete(name)
+        else request.cookies.set(name, value)
+      }
+      const response = createProxyResponse(request)
+      for (const { name, options, value } of cookies) response.cookies.set({ name, value, ...options })
+      responseHeaders.forEach((value, name) => response.headers.set(name, value))
+      return response
+    },
   }
 }
 
@@ -150,7 +158,7 @@ export function clearDashboardAuthCookies(request: NextRequest, response: NextRe
     [...request.cookies.getAll(), ...response.cookies.getAll()].map(({ name }) => name),
   )
   for (const name of cookieNames) {
-    if (name !== AUTH_COOKIE_NAME && !name.startsWith(`${AUTH_COOKIE_NAME}.`)) continue
+    if (!isAuthCookie({ name })) continue
     response.cookies.set({
       httpOnly: true,
       maxAge: 0,
