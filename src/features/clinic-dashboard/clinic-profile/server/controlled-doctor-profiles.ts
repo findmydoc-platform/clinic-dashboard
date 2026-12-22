@@ -109,7 +109,10 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
         return { ok: false, error: "not-found" }
       const treatments = [...(doctor.treatments ?? [])]
       for (const assignment of assignments) {
-        if (!treatments.some(({ offeringId }) => offeringId === assignment.offeringId)) {
+        const existing = treatments.find(({ offeringId }) => offeringId === assignment.offeringId)
+        if (existing && existing.specializationLevel !== assignment.specializationLevel)
+          return { ok: false, error: "invalid-data" }
+        if (!existing) {
           treatments.push({ ...assignment, id: `${doctorId}-${assignment.offeringId}` })
         }
       }

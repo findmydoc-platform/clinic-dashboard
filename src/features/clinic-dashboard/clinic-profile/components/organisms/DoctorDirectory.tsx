@@ -86,7 +86,12 @@ export function DoctorDirectory({
 
   const saveDoctor = async (draft: DoctorProfileDraft, persistedDoctor?: DoctorProfile) => {
     const current = generation.current
-    const result = await saveDoctorProfileDraft(commands, draft, persistedDoctor)
+    const result = await saveDoctorProfileDraft(
+      commands,
+      draft,
+      persistedDoctor,
+      () => current === generation.current && activeCommands.current === commands,
+    )
     if (current !== generation.current || activeCommands.current !== commands)
       throw new Error("The doctor editor context changed.")
     if (result.doctor) {
@@ -219,7 +224,10 @@ export function DoctorDirectory({
           key={dialogSession}
           medicalSpecialties={snapshot.medicalSpecialties}
           treatmentOptions={treatmentOptions}
-          onOpenChange={setDialogOpen}
+          onOpenChange={(open) => {
+            if (!open) generation.current += 1
+            setDialogOpen(open)
+          }}
           onEditorPresenceChange={onEditorPresenceChange}
           onNavigationRequestChange={onNavigationRequestChange}
           onSave={saveDoctor}

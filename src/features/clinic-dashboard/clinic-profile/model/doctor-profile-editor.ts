@@ -224,7 +224,12 @@ export async function saveDoctorProfileDraft(
   commands: DoctorProfileCommands,
   draft: DoctorProfileDraft,
   initialDoctor?: DoctorProfile,
+  isCurrent: () => boolean = () => true,
 ): Promise<DoctorProfileSaveResult> {
+  const ensureCurrent = () => {
+    if (!isCurrent()) throw new Error("The doctor editor context changed.")
+  }
+  ensureCurrent()
   if ((initialDoctor?.active && !draft.active) || getDoctorProfileDraftError(draft, initialDoctor)) {
     return { draft, failedSteps: [{ kind: "validation" }], status: "failed" }
   }
@@ -254,6 +259,7 @@ export async function saveDoctorProfileDraft(
     }
   }
 
+  ensureCurrent()
   const doctorId = draft.doctorId ?? doctor?.id
   if (!doctorId || !doctor) {
     return { draft, failedSteps: [{ kind: "profile" }], status: "failed" }
@@ -382,12 +388,29 @@ export async function saveDoctorProfileDraft(
     }
   }
 
-  if (draft.pendingTreatments.length) {
+  ensureCurrent()
+  if (!updatedDraft.activationPending) updatedDraft = { ...updatedDraft, active: doctor.active }
+  if (
+    draft.pendingTreatments.length &&
+    !(doctor.active && failedSteps.some(({ kind }) => kind !== "image-cleanup"))
+  ) {
     try {
       const additions = draft.pendingTreatments.flatMap(({ offeringId, specializationLevel }) =>
         specializationLevel ? [{ offeringId, specializationLevel }] : [],
       )
       const treatments = await commands.assignTreatments(doctorId, additions)
+      ensureCurrent()
+      if (
+        additions.some(
+          (row) =>
+            !treatments.some(
+              (link) =>
+                link.offeringId === row.offeringId && link.specializationLevel === row.specializationLevel,
+            ),
+        )
+      ) {
+        throw new Error("The saved specialization does not match the requested assignment.")
+      }
       doctor = { ...doctor, treatments }
       updatedDraft = { ...updatedDraft, pendingTreatments: [] }
       changed = true
@@ -396,6 +419,7 @@ export async function saveDoctorProfileDraft(
     }
   }
 
+  ensureCurrent()
   const hasBlockingFollowUpFailure = failedSteps.some(({ kind }) => kind !== "image-cleanup")
   if (updatedDraft.activationPending && !updatedDraft.active) {
     updatedDraft = { ...updatedDraft, activationPending: false }

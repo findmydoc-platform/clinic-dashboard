@@ -484,3 +484,64 @@ describe("doctor profile editor", () => {
     })
   })
 })
+
+it("keeps a concurrent deactivation when retrying an assignment", async () => {
+  const prior = { ...inactiveDoctor, active: true }
+  const commands = commandFixture({
+    assignTreatments: vi
+      .fn(commandFixture().assignTreatments)
+      .mockRejectedValueOnce(new Error("unavailable")),
+  })
+  const first = await saveDoctorProfileDraft(
+    commands,
+    { ...createDoctorProfileDraft(prior), ...assignedDraft, biography: "Updated" },
+    prior,
+  )
+  expect(first.draft.active).toBe(false)
+  const retry = await saveDoctorProfileDraft(commands, first.draft, first.doctor)
+  expect(retry.doctor?.active).toBe(false)
+  expect(commands.updateDoctor).not.toHaveBeenCalledWith(prior.id, { active: true })
+})
+
+it("defers activation if another editor saved a different specialization", async () => {
+  const commands = commandFixture({
+    assignTreatments: vi.fn(async () => [
+      { id: "assignment", offeringId: "offer-1", specializationLevel: "general_practice" as const },
+    ]),
+  })
+  const first = await saveDoctorProfileDraft(
+    commands,
+    { ...createDoctorProfileDraft(inactiveDoctor), ...assignedDraft },
+    inactiveDoctor,
+  )
+  expect(first.draft.pendingTreatments).toEqual(assignedDraft.pendingTreatments)
+  expect(first.failedSteps).toContainEqual({ kind: "treatments" })
+  expect(commands.updateDoctor).not.toHaveBeenCalled()
+})
+
+it("does not publish an active doctor through an assignment after a portrait failure", async () => {
+  const prior = { ...inactiveDoctor, active: true }
+  const commands = commandFixture({ replaceImage: vi.fn().mockRejectedValue(new Error("unavailable")) })
+  const first = await saveDoctorProfileDraft(
+    commands,
+    { ...createDoctorProfileDraft(prior), ...assignedDraft, imageFile: validNewDraft().imageFile },
+    prior,
+  )
+  expect(commands.assignTreatments).not.toHaveBeenCalled()
+  expect(first.draft.pendingTreatments).toEqual(assignedDraft.pendingTreatments)
+})
+
+it("does not start dependent writes after the editor closes", async () => {
+  const commands = commandFixture()
+  let current = true
+  const result = saveDoctorProfileDraft(
+    commands,
+    { ...validNewDraft(), ...assignedDraft },
+    undefined,
+    () => current,
+  )
+  current = false
+  await expect(result).rejects.toThrow("context changed")
+  expect(commands.assignTreatments).not.toHaveBeenCalled()
+  expect(commands.replaceImage).not.toHaveBeenCalled()
+})

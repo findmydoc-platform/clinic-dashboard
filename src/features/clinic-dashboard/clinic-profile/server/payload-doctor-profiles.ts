@@ -561,7 +561,13 @@ export function createPayloadDoctorProfileProvider(
       if (
         !saved ||
         result.value.size !== 1 ||
-        assignments.some((row) => !saved.some((link) => link.offeringId === row.offeringId))
+        assignments.some(
+          (row) =>
+            !saved.some(
+              (link) =>
+                link.offeringId === row.offeringId && link.specializationLevel === row.specializationLevel,
+            ),
+        )
       )
         return { ok: false, error: "invalid-data" }
       return { ok: true, value: saved }
