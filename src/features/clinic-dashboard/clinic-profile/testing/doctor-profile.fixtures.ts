@@ -76,6 +76,7 @@ export const doctorDirectoryFixture = {
 
 export function createDoctorProfileCommandsFixture(latencyMs = 0): DoctorProfileCommands {
   let doctorSequence = 0
+  const assigned = new Map<string, NonNullable<DoctorProfile["treatments"]>>()
   let specialtySequence = 0
   const wait = async () => {
     if (latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, latencyMs))
@@ -91,7 +92,12 @@ export function createDoctorProfileCommandsFixture(latencyMs = 0): DoctorProfile
     },
     async assignTreatments(doctorId, assignments) {
       await wait()
-      return assignments.map((input) => ({ ...input, id: `${doctorId}-${input.offeringId}` }))
+      const rows = [...(assigned.get(doctorId) ?? [])]
+      for (const input of assignments)
+        if (!rows.some((row) => row.offeringId === input.offeringId))
+          rows.push({ ...input, id: `${doctorId}-${input.offeringId}` })
+      assigned.set(doctorId, rows)
+      return rows
     },
     async createDoctor(input) {
       await wait()

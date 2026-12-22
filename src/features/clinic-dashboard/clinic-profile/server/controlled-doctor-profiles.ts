@@ -1,4 +1,4 @@
-import { clinicStates } from "./controlled-doctor-state"
+import { controlledTeam, resetControlledTeams } from "./controlled-clinic-state"
 import "server-only"
 
 import type {
@@ -7,7 +7,6 @@ import type {
   MedicalSpecialtyOption,
 } from "../model/doctor-profile"
 import type { DoctorProfileProvider } from "./doctor-profile-provider"
-import { createControlledClinicTreatmentProvider, changeControlledPair } from "./controlled-clinic-treatments"
 
 const controlledMedicalSpecialties = [
   { id: "specialty-cardiology", name: "Cardiology" },
@@ -19,29 +18,6 @@ const controlledMedicalSpecialties = [
   },
   { id: "specialty-dermatology", name: "Dermatology" },
 ] as const satisfies readonly MedicalSpecialtyOption[]
-
-const initialControlledDoctors = [
-  {
-    active: true,
-    biography: "Cardiologist focused on clear, patient-centred treatment planning.",
-    experienceYears: 12,
-    firstName: "Amelia",
-    gender: "female",
-    id: "controlled-doctor-1",
-    languages: ["english", "german"],
-    lastName: "Carter",
-    qualifications: ["MD", "FESC"],
-    specialties: [
-      {
-        id: "controlled-doctor-specialty-1",
-        medicalSpecialtyId: "specialty-cardiology",
-        medicalSpecialtyName: "Cardiology",
-        specializationLevel: "specialist",
-      },
-    ],
-    title: "dr",
-  },
-] as const satisfies readonly DoctorProfile[]
 
 function cloneSpecialty(specialty: DoctorSpecialtyAssignment): DoctorSpecialtyAssignment {
   return { ...specialty }
@@ -69,42 +45,21 @@ function sortDoctors(left: DoctorProfile, right: DoctorProfile) {
   )
 }
 
-export function resetControlledDoctorProfileProvider() {
-  clinicStates.clear()
-}
+export const resetControlledDoctorProfileProvider = resetControlledTeams
 
-export function createControlledDoctorProfileProvider(clinicId = "controlled-clinic"): DoctorProfileProvider {
-  let state = clinicStates.get(clinicId)
-  if (!state) {
-    state = {
-      doctors: initialControlledDoctors.map((doctor) => ({
-        ...cloneDoctor(doctor),
-        treatments: [
-          {
-            id: `${clinicId}-assignment-1`,
-            offeringId: clinicId === "controlled-clinic" ? "controlled-offering-1" : `${clinicId}-offering-1`,
-            specializationLevel: "specialist",
-          },
-        ],
-        ...(clinicId === "controlled-clinic" ? {} : { firstName: "Noah", lastName: "Bennett" }),
-        id: clinicId === "controlled-clinic" ? doctor.id : `${clinicId}-${doctor.id}`,
-      })),
-      doctorSequence: 1,
-      specialtySequence: 1,
-      imageSequence: 0,
-    }
-    clinicStates.set(clinicId, state)
-  }
-  const current = state
+export function createControlledDoctorProfileProvider(
+  clinicId = "controlled-clinic",
+  scenario?: string,
+): DoctorProfileProvider {
+  const state = controlledTeam(clinicId, scenario)
+  const current = state.team
   return {
     async changePair(input) {
-      return changeControlledPair(clinicId, input)
+      return state.change(input)
     },
     async assignTreatments(doctorId, assignments) {
-      const result = await createControlledClinicTreatmentProvider(clinicId).loadTreatments()
-      if (!result.ok) return result
       const doctor = current.doctors.find(({ id }) => id === doctorId)
-      const offeringIds = new Set(result.value.offerings.map(({ id }) => id))
+      const offeringIds = new Set(state.offerings().map(({ id }) => id))
       if (!doctor || assignments.some(({ offeringId }) => !offeringIds.has(offeringId)))
         return { ok: false, error: "not-found" }
       const treatments = [...(doctor.treatments ?? [])]
@@ -199,6 +154,7 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
       const doctor = current.doctors.find((candidate) => candidate.id === doctorId)
       if (!doctor) return { error: "not-found", ok: false }
 
+      if (doctor.active && input.active === false) return { ok: false, error: "conflict" }
       if (input.active && !doctor.active && !doctor.treatments?.length)
         return { ok: false, error: "assignment-required" }
       const { biography, experienceYears, title, ...fields } = input

@@ -79,3 +79,34 @@ describe("controlled clinic treatment provider", () => {
     ).resolves.toEqual({ error: "conflict", ok: false })
   })
 })
+
+it("isolates retries and requires the pair command for deactivation", async () => {
+  const doctors = createControlledDoctorProfileProvider("controlled-clinic", "first")
+  const offers = createControlledClinicTreatmentProvider("controlled-clinic", "first")
+  const source = await offers.loadTreatments()
+  if (!source.ok) throw new Error("Missing offers")
+  const offer = source.value.offerings[0]!
+  expect(await doctors.updateDoctor("controlled-doctor-1", { active: false })).toMatchObject({
+    ok: false,
+    error: "conflict",
+  })
+  expect(
+    await offers.updateTreatment(offer.id, { active: false, expectedRevision: offer.revision, price: 250 }),
+  ).toMatchObject({ ok: false, error: "conflict" })
+  const details = { includedServices: ["One"] }
+  const saved = await offers.updateTreatment(offer.id, {
+    active: true,
+    expectedRevision: offer.revision,
+    price: 300,
+    offerDetails: details,
+  })
+  if (!saved.ok) throw new Error("Missing persisted offer")
+  details.includedServices.push("Two")
+  saved.value.offerDetails?.includedServices?.push("Three")
+  expect(await offers.loadTreatments()).toMatchObject({
+    value: { offerings: [{ offerDetails: { includedServices: ["One"] } }] },
+  })
+  expect(
+    await createControlledClinicTreatmentProvider("controlled-clinic", "retry").loadTreatments(),
+  ).toMatchObject({ value: { offerings: [{ price: 250 }] } })
+})

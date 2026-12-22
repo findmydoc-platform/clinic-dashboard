@@ -545,3 +545,13 @@ it("does not start dependent writes after the editor closes", async () => {
   expect(commands.assignTreatments).not.toHaveBeenCalled()
   expect(commands.replaceImage).not.toHaveBeenCalled()
 })
+
+it("returns the complete assignment snapshot across fixture additions", async () => {
+  const { createDoctorProfileCommandsFixture } =
+    await import("@/features/clinic-dashboard/clinic-profile/testing/doctor-profile.fixtures")
+  const fixture = createDoctorProfileCommandsFixture()
+  const first = { offeringId: "offer-1", specializationLevel: "general_practice" as const }
+  const second = { offeringId: "offer-2", specializationLevel: "specialist" as const }
+  await fixture.assignTreatments("doctor-1", [first])
+  expect(await fixture.assignTreatments("doctor-1", [second])).toMatchObject([first, second])
+})
