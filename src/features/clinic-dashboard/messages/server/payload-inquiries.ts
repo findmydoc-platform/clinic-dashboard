@@ -433,7 +433,7 @@ async function requestPayload(
 ): Promise<UpstreamResponse> {
   try {
     const response = await fetcher(endpoint, init)
-    const body = await response.json().catch(() => null)
+    const body: unknown = await response.json().catch(() => null)
     return response.ok ? { body, ok: true, response } : { body, ok: false, response }
   } catch (error) {
     return {
@@ -684,7 +684,7 @@ export function createPayloadPatientInquiryProvider(
       } as const
     }
     if (!response.ok) {
-      const body = await response.json().catch(() => null)
+      const body: unknown = await response.json().catch(() => null)
       return mapError({ body, ok: false, response })
     }
     const cacheControl = response.headers.get("cache-control")?.toLowerCase() ?? ""
