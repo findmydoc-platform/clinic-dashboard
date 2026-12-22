@@ -237,6 +237,7 @@ test("captures the restored dashboard without overflow in both themes and viewpo
   const reportingStages = page.getByRole("list", { name: "Conversion stages" })
   await expect(reportingStages.getByRole("button", { name: "Profile views 284" })).toBeVisible()
   await expect(page.locator("html")).not.toHaveClass(/dark/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.locator("nextjs-portal").evaluateAll((portals) => portals.forEach((portal) => portal.remove()))
   await page.screenshot({
     caret: "initial",
@@ -256,6 +257,7 @@ test("captures the restored dashboard without overflow in both themes and viewpo
   await page.setViewportSize({ height: 1000, width: 1440 })
   await page.emulateMedia({ colorScheme: "light" })
   await expect(page.locator("html")).not.toHaveClass(/dark/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440)
   await page.screenshot({
     caret: "initial",
     fullPage: true,
@@ -777,11 +779,17 @@ test("persists clinic-scoped gallery curation across reload", async ({ page }, t
 test("saves, resumes, reviews and publishes the authenticated clinic profile draft", async ({ page }) => {
   await page.setViewportSize({ height: 900, width: 1280 })
   await signIn(page)
-  await page.getByRole("button", { exact: true, name: "Clinic profile" }).click()
 
+  const reportingPeriod = page.getByRole("group", { name: "Reporting period" })
+  await expect(reportingPeriod).toBeVisible()
+  await page.getByRole("button", { exact: true, name: "Clinic profile" }).click()
   await expect(page.getByText("Controlled Bosphorus Clinic")).toBeVisible()
   await expect(page.getByRole("textbox", { name: "Clinic name" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "Clinic profile" })).toBeVisible()
+  await expect(reportingPeriod).toHaveCount(0)
   await page.getByRole("button", { name: "Edit profile" }).click()
+  await expect(page.getByRole("heading", { level: 1, name: "Clinic profile" })).toBeVisible()
+  await expect(reportingPeriod).toHaveCount(0)
 
   const clinicName = page.getByRole("textbox", { name: "Clinic name" })
   await clinicName.fill("Bosphorus International Clinic")
@@ -832,16 +840,6 @@ test("guards local profile edits and confirms persistent draft deletion separate
 
   await expect(page.getByText("Draft discarded.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Edit profile" })).toBeVisible()
-})
-
-test("keeps reporting separate from clinic profile workflows", async ({ page }) => {
-  await page.setViewportSize({ height: 900, width: 1280 })
-  await signIn(page)
-
-  await expect(page.getByRole("group", { name: "Reporting period" })).toBeVisible()
-  await page.getByRole("button", { exact: true, name: "Clinic profile" }).click()
-  await expect(page.getByRole("heading", { level: 1, name: "Clinic profile" })).toBeVisible()
-  await expect(page.getByRole("group", { name: "Reporting period" })).toHaveCount(0)
 })
 
 test("persists doctor creation and editing through the authenticated BFF", async ({ page }) => {
@@ -1010,12 +1008,15 @@ test("sends a support request from a missing treatment with controlled transport
   await reopen.click()
   await expect(supportDialog.getByRole("textbox", { name: "Subject" })).toHaveValue("Treatment missing")
   await expect(supportDialog.getByRole("button", { name: "Sending…" })).toBeDisabled()
-  expect(submissions).toBe(1)
   await page.keyboard.press("Escape")
   await expect(supportDialog).not.toBeVisible()
   await expect(reopen).toBeFocused()
+  const supportResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/support") && response.request().method() === "POST",
+  )
   complete()
-  await expect(reopen).toBeFocused()
+  expect((await supportResponse).ok()).toBe(true)
   await reopen.click()
 
   await expect(
@@ -1023,6 +1024,11 @@ test("sends a support request from a missing treatment with controlled transport
       name: "Request accepted",
     }),
   ).toBeVisible()
+  const done = supportDialog.getByRole("button", { name: "Done" })
+  await expect(done).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(supportDialog).toBeHidden()
+  await expect(reopen).toBeFocused()
   expect(submissions).toBe(1)
 })
 

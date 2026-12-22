@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Route } from "@playwright/test"
 
 async function signIn(page: Page) {
   await page.goto("/login")
@@ -115,28 +115,79 @@ test("rejects a late detail from the previous clinic", async ({ page, context, b
   await context.addCookies([{ name: "clinic_dashboard_controlled_clinics", value: "many", url: baseURL! }])
   await page.setViewportSize({ width: 1280, height: 900 })
   await signIn(page)
-  let enter!: () => void
-  let release!: () => void
-  const entered = new Promise<void>((resolve) => {
-    enter = resolve
+  const originalDocument = await page.evaluateHandle(() => document)
+  let receive!: (route: Route) => void
+  const intercepted = new Promise<Route>((resolve) => {
+    receive = resolve
   })
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await page.route("**/api/dashboard/clinics/controlled-clinic/inquiries/detail?**", async (route) => {
-    const response = await route.fetch()
-    enter()
-    await released
-    await route.fulfill({ response }).catch(() => undefined)
-  })
+  await page.route("**/api/dashboard/clinics/controlled-clinic/inquiries/detail?**", receive, { times: 1 })
   await page.getByRole("button", { name: /Lukas Weber/ }).click()
-  await entered
+  const route = await intercepted
+  const request = route.request()
+  const finished = Promise.race([
+    page.waitForEvent("requestfinished", (finished) => finished === request).then(() => "delivered"),
+    page.waitForEvent("requestfailed", (failed) => failed === request).then(() => "failed"),
+  ])
+  const response = await route.fetch()
+  expect(response.status()).toBe(200)
   await switchTo(page, "Second Controlled Clinic")
-  await expect(page).toHaveURL(/\/clinics\/controlled-second-clinic/)
-  release()
+  await expect(page).toHaveURL(/\/clinics\/controlled-second-clinic\?section=messages$/)
+  expect(await originalDocument.evaluate((original) => original === document)).toBe(true)
   await page.getByRole("button", { name: /Second clinic Lukas Weber/ }).click()
-  await expect(page.getByRole("region", { name: "Inquiry from Second clinic Lukas Weber" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Inquiry from Lukas Weber", exact: true })).toHaveCount(0)
+  const secondDetail = page.getByRole("region", { name: "Inquiry from Second clinic Lukas Weber" })
+  const previousDetailName = "Inquiry from Lukas Weber"
+  const previousDetail = page.getByRole("region", { name: previousDetailName, exact: true })
+  await expect(secondDetail).toBeVisible()
+  await expect(previousDetail).toHaveCount(0)
+
+  const observation = await page.evaluateHandle(
+    ({ detailName, requestUrl }) => {
+      const selector = `section[aria-label="${detailName}"]`
+      const containsPreviousDetail = (node: Node) =>
+        node instanceof Element && (node.matches(selector) || node.querySelector(selector) !== null)
+      let previousDetailAppeared = false
+      const observer = new MutationObserver((records) => {
+        previousDetailAppeared ||= records.some(
+          (record) =>
+            record.oldValue === detailName ||
+            containsPreviousDetail(record.target) ||
+            Array.from(record.addedNodes).some(containsPreviousDetail) ||
+            Array.from(record.removedNodes).some(containsPreviousDetail),
+        )
+      })
+      observer.observe(document.body, {
+        attributeFilter: ["aria-label"],
+        attributeOldValue: true,
+        childList: true,
+        subtree: true,
+      })
+      const readJson = Response.prototype.json
+      const processed = new Promise<void>((resolve) => {
+        Response.prototype.json = function () {
+          const result = readJson.call(this)
+          if (this.url === requestUrl) {
+            Response.prototype.json = readJson
+            void result.then(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+          }
+          return result
+        }
+      })
+      return {
+        async finish() {
+          await processed
+          observer.disconnect()
+          return previousDetailAppeared
+        },
+      }
+    },
+    { detailName: previousDetailName, requestUrl: request.url() },
+  )
+  const [, outcome] = await Promise.all([route.fulfill({ response }), finished])
+  expect(outcome).toBe("delivered")
+  expect(await observation.evaluate((observation) => observation.finish())).toBe(false)
+  expect(await originalDocument.evaluate((original) => original === document)).toBe(true)
+  await expect(secondDetail).toBeVisible()
+  await expect(previousDetail).toHaveCount(0)
   await page.screenshot({
     path: "output/playwright/235-inquiry-late-detail.png",
     fullPage: true,

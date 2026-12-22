@@ -48,7 +48,7 @@ describe("clinic dashboard demo workspace input", () => {
     expect(input.defaultLocationId).toBe("istanbul-levent")
     expect(locationIds).toEqual(["istanbul-levent", "izmir-alsancak", "antalya-lara"])
     expect(Object.keys(input.locationSnapshots).sort()).toEqual([...locationIds].sort())
-    expect(input.locationSnapshots[input.defaultLocationId]).toBeDefined()
+    expect(input.locationSnapshots).toHaveProperty(input.defaultLocationId, expect.any(Object))
     expect(containsFunction(input)).toBe(false)
     expect(() => JSON.parse(JSON.stringify(input))).not.toThrow()
   })
@@ -128,8 +128,7 @@ describe("clinic dashboard demo workspace input", () => {
       const pendingResponses = snapshot.reviews.items.flatMap(({ pendingResponse }) =>
         pendingResponse ? [pendingResponse] : [],
       )
-      expect(pendingResponses).toHaveLength(1)
-      expect(pendingResponses[0]).toMatchObject({ status: "pending-moderation" })
+      expect(pendingResponses).toMatchObject([{ status: "pending-moderation" }])
 
       const appealCases = snapshot.reviews.items.flatMap(({ appealCase }) => (appealCase ? [appealCase] : []))
       expect(appealCases).toHaveLength(1)
