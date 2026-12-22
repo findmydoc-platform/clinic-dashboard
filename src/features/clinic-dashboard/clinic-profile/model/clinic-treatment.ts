@@ -1,3 +1,5 @@
+import type { OfferDetails } from "./offer-details"
+
 export type MasterTreatment = Readonly<{
   descriptionText: string
   id: string
@@ -7,6 +9,7 @@ export type MasterTreatment = Readonly<{
 export type ClinicTreatmentOffering = Readonly<{
   active: boolean
   id: string
+  offerDetails?: OfferDetails
   price: number
   revision: string
   treatment: MasterTreatment
@@ -25,6 +28,7 @@ export type ClinicTreatmentsSnapshot =
     }>
 
 export type ClinicTreatmentCreateInput = Readonly<{
+  offerDetails?: OfferDetails
   price: number
   treatmentId: string
 }>
@@ -32,11 +36,11 @@ export type ClinicTreatmentCreateInput = Readonly<{
 export type ClinicTreatmentUpdateInput = Readonly<{
   active: boolean
   expectedRevision: string
+  offerDetails?: OfferDetails
   price: number
 }>
 
-export type ClinicTreatmentFormInput = Readonly<{
-  active: boolean
-  price: number
-  treatmentId: string
-}>
+export type ClinicTreatmentFormInput = ClinicTreatmentCreateInput &
+  Readonly<{
+    active: boolean
+  }>

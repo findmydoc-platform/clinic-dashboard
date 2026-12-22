@@ -171,6 +171,7 @@ function isAllowedClinicDashboardServerImport(file) {
       file,
     ) ||
     file === "src/app/api/dashboard/clinics/[clinicId]/clinic-treatments/route.ts" ||
+    file === "src/app/api/dashboard/clinics/[clinicId]/doctor-treatments/change/route.ts" ||
     /^src\/app\/api\/dashboard\/clinics\/\[clinicId\]\/gallery(?:\/(?:discard|image|media))?\/route\.ts$/u.test(
       file,
     ) ||
@@ -179,7 +180,7 @@ function isAllowedClinicDashboardServerImport(file) {
     ) ||
     file === "src/app/api/dashboard/reporting/route.ts" ||
     file === "src/app/api/dashboard/clinics/[clinicId]/reporting/route.ts" ||
-    /^src\/app\/api\/dashboard\/clinics\/\[clinicId\]\/doctors(?:\/\[doctorId\](?:\/image|\/specialties(?:\/\[assignmentId\])?)?)?\/route\.ts$/u.test(
+    /^src\/app\/api\/dashboard\/clinics\/\[clinicId\]\/doctors(?:\/\[doctorId\](?:\/image|\/treatments|\/specialties(?:\/\[assignmentId\])?)?)?\/route\.ts$/u.test(
       file,
     ) ||
     /^src\/app\/api\/dashboard\/(?:clinics\/\[clinicId\]\/)?profile(?:\/draft(?:\/discard)?|\/publish)?\/route\.ts$/u.test(

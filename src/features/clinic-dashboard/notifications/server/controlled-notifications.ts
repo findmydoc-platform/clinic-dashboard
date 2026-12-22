@@ -7,7 +7,9 @@ import {
 import type { NotificationProvider } from "./notification-provider"
 
 const createdAt = Date.now() - 60_000
-const items: NotificationItem[] = Array.from({ length: 32 }, (_, index) => {
+type Occurrence = Extract<NotificationItem, { kind: "occurrence" }>
+
+const items: Occurrence[] = Array.from({ length: 32 }, (_, index) => {
   const occurredAt = new Date(createdAt - index * 1000).toISOString()
   const expiresAt = new Date(Date.parse(occurredAt) + NOTIFICATION_RETENTION_MS).toISOString()
   return {
@@ -99,13 +101,10 @@ export function createControlledNotificationProvider(
         }
       }
       const visible = items
-        .filter((item) => eligible.has(item.clinic.id) && Date.parse(item.members[0]!.expiresAt) > Date.now())
-        .map((item) => ({
+        .filter((item) => eligible.has(item.clinic.id) && Date.parse(item.members[0].expiresAt) > Date.now())
+        .map((item): Occurrence => ({
           ...item,
-          members: item.members.map((member) => ({
-            ...member,
-            readAt: personal.get(member.notificationId) ?? null,
-          })),
+          members: [{ ...item.members[0], readAt: personal.get(item.members[0].notificationId) ?? null }],
         }))
       const unread = visible.filter((item) => item.members.some((member) => member.readAt === null))
       const envelope = {
@@ -114,7 +113,7 @@ export function createControlledNotificationProvider(
       } as const
       const count = {
         unreadCount: unread.length,
-        nextUnreadCountChangeAt: unread.length ? unread.at(-1)!.members[0]!.expiresAt : null,
+        nextUnreadCountChangeAt: unread.at(-1)?.members[0].expiresAt ?? null,
       }
       if (query.mode === "summary") return { ok: true, value: { ...envelope, ...count, mode: "summary" } }
       const selected = (query.view === "unread" ? unread : visible).filter(

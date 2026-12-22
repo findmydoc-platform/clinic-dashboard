@@ -79,6 +79,13 @@ describe("Controlled doctor profile provider", () => {
       },
     })
 
+    await expect(provider.updateDoctor(created.value.id, { active: true })).resolves.toEqual({
+      error: "assignment-required",
+      ok: false,
+    })
+    await provider.assignTreatments(created.value.id, [
+      { offeringId: "controlled-offering-1", specializationLevel: "specialist" },
+    ])
     await expect(provider.updateDoctor(created.value.id, { active: true })).resolves.toMatchObject({
       ok: true,
       value: { active: true },

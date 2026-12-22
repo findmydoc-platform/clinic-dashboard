@@ -127,7 +127,7 @@ const notificationItemSchema = z
         clinic: z.object({ id, name: z.string().min(1).max(200) }).strict(),
         display,
         destination: notificationDestinationSchema,
-        members: z.array(notificationMemberSchema).length(1),
+        members: z.tuple([notificationMemberSchema]),
       })
       .strict(),
     z
@@ -137,7 +137,7 @@ const notificationItemSchema = z
         clinic: z.object({ id, name: z.string().min(1).max(200) }).strict(),
         display,
         destination: notificationDestinationSchema,
-        members: z.array(notificationMemberSchema).min(1),
+        members: z.tuple([notificationMemberSchema], notificationMemberSchema),
       })
       .strict(),
   ])

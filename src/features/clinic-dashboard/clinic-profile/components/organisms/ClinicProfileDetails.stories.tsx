@@ -10,6 +10,7 @@ const meta = {
     isEditing: false,
     onAddressEdit: fn(),
     onOpeningHoursEdit: fn(),
+    onVisitEdit: fn(),
     openingHours: clinicProfileSourceFixture.published.openingHours,
   },
   component: ClinicProfileDetails,
