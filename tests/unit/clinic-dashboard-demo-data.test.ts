@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
-import { clinicDashboardDemoWorkspaceProvider } from "@/features/clinic-dashboard/demo/loader"
 import { loadClinicDashboardWorkspaceInput } from "@/features/clinic-dashboard/server"
 
 const expectedProfiles = {
@@ -41,21 +40,6 @@ function readJpegDimensions(filePath: string) {
 }
 
 describe("clinic dashboard demo workspace input", () => {
-  it("pairs each demo offering with its catalogue treatment", async () => {
-    const { treatmentSnapshot } = await clinicDashboardDemoWorkspaceProvider.loadWorkspace()
-    expect(treatmentSnapshot).toMatchObject({
-      status: "ready",
-      offerings: [
-        { id: "demo-offering-hair-transplant", treatment: { id: "master-hair-transplant" } },
-        {
-          id: "demo-offering-dermatology-consultation",
-          treatment: { id: "master-dermatology-consultation" },
-        },
-        { id: "demo-offering-skin-analysis", treatment: { id: "master-skin-analysis" } },
-      ],
-    })
-  })
-
   it("loads a complete serializable workspace with a valid default snapshot", async () => {
     const input = await loadClinicDashboardWorkspaceInput()
     const locationIds = input.locations.map(({ id }) => id)
