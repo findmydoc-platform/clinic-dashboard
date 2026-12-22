@@ -1,3 +1,7 @@
+import {
+  createControlledDoctorProfileProvider,
+  resetControlledDoctorProfileProvider,
+} from "@/features/clinic-dashboard/clinic-profile/server/controlled-doctor-profiles"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   createControlledClinicTreatmentProvider,
@@ -5,6 +9,7 @@ import {
 } from "@/features/clinic-dashboard/clinic-profile/server/controlled-clinic-treatments"
 
 afterEach(resetControlledClinicTreatmentProviders)
+afterEach(resetControlledDoctorProfileProvider)
 
 describe("controlled clinic treatment provider", () => {
   it("starts eligible clinic workspaces with distinguishable source offerings", async () => {
@@ -38,6 +43,9 @@ describe("controlled clinic treatment provider", () => {
       value: { offerings: expect.arrayContaining([expect.objectContaining({ id: created.value.id })]) },
     })
 
+    await createControlledDoctorProfileProvider("clinic-1").assignTreatments("clinic-1-controlled-doctor-1", [
+      { offeringId: created.value.id, specializationLevel: "specialist" },
+    ])
     await expect(
       secondRequest.updateTreatment(created.value.id, {
         active: true,
@@ -76,4 +84,35 @@ describe("controlled clinic treatment provider", () => {
       }),
     ).resolves.toEqual({ error: "conflict", ok: false })
   })
+})
+
+it("isolates retries and requires the pair command for deactivation", async () => {
+  const doctors = createControlledDoctorProfileProvider("controlled-clinic", "first")
+  const offers = createControlledClinicTreatmentProvider("controlled-clinic", "first")
+  const source = await offers.loadTreatments()
+  if (!source.ok) throw new Error("Missing offers")
+  const offer = source.value.offerings[0]!
+  expect(await doctors.updateDoctor("controlled-doctor-1", { active: false })).toMatchObject({
+    ok: false,
+    error: "conflict",
+  })
+  expect(
+    await offers.updateTreatment(offer.id, { active: false, expectedRevision: offer.revision, price: 250 }),
+  ).toMatchObject({ ok: false, error: "conflict" })
+  const details = { includedServices: ["One"] }
+  const saved = await offers.updateTreatment(offer.id, {
+    active: true,
+    expectedRevision: offer.revision,
+    price: 300,
+    offerDetails: details,
+  })
+  if (!saved.ok) throw new Error("Missing persisted offer")
+  details.includedServices.push("Two")
+  saved.value.offerDetails?.includedServices?.push("Three")
+  expect(await offers.loadTreatments()).toMatchObject({
+    value: { offerings: [{ offerDetails: { includedServices: ["One"] } }] },
+  })
+  expect(
+    await createControlledClinicTreatmentProvider("controlled-clinic", "retry").loadTreatments(),
+  ).toMatchObject({ value: { offerings: [{ price: 250 }] } })
 })

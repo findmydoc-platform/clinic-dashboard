@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { visitInformationSchema } from "./visit-information"
 import {
   clinicProfileCountry,
   clinicProfileSourceFieldLimits,
@@ -67,6 +68,7 @@ const sourceFieldsSchema = z
     descriptionText: z.string().max(clinicProfileSourceFieldLimits.descriptionTextLength),
     name: z.string().max(clinicProfileSourceFieldLimits.nameLength),
     openingHours: openingHoursSchema.optional(),
+    visitInformation: visitInformationSchema.optional(),
     supportedLanguages: z
       .array(z.enum(clinicProfileSupportedLanguageValues))
       .max(clinicProfileSupportedLanguageValues.length)

@@ -21,7 +21,7 @@ type ModalProps = Readonly<{
   dialogRef?: RefCallback<HTMLDialogElement>
   side?: "center" | "left"
   title: string
-  triggerRef?: RefObject<HTMLButtonElement | null>
+  triggerRef?: RefObject<HTMLElement | null>
 }>
 
 export function Modal({
