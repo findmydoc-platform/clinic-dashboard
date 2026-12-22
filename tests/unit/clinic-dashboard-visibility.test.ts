@@ -25,7 +25,7 @@ describe("clinic dashboard visibility contract", () => {
     expect(isClinicDashboardPrototypeMode("mvp")).toBe(false)
   })
 
-  it("links every temporary gate to an existing website issue", () => {
+  it("uses the website issue URL format for every temporary gate", () => {
     for (const gate of gateIds) {
       expect(getDemoGateIssue(gate)).toMatch(
         /^https:\/\/github\.com\/findmydoc-platform\/website\/issues\/\d+$/,
