@@ -6,6 +6,7 @@ import type { ClinicDashboardCapability } from "@/features/clinic-dashboard/auth
 import { resolveClinicDashboardMutationAccess } from "@/features/clinic-dashboard/auth/server/public"
 import { validateMutationRequest } from "@/lib/security/csrf"
 import { createPrivateJsonResponse as privateJson, readPrivateJson } from "@/lib/security/private-response"
+import { offerDetailsSchema } from "../model/offer-details"
 import type {
   ClinicTreatmentChangeError,
   ClinicTreatmentProviderFactory,
@@ -24,6 +25,7 @@ const priceSchema = z
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) <= 1e-8)
 const createSchema = z
   .object({
+    offerDetails: offerDetailsSchema.optional(),
     price: priceSchema,
     treatmentId: identifierSchema,
   })
@@ -32,11 +34,12 @@ const updateSchema = z
   .object({
     active: z.boolean(),
     expectedRevision: z.string().datetime({ offset: true }),
+    offerDetails: offerDetailsSchema.optional(),
     price: priceSchema,
   })
   .strict()
 
-const MAX_JSON_REQUEST_BODY_BYTES = 16 * 1024
+const MAX_JSON_REQUEST_BODY_BYTES = 64 * 1024
 
 function readJson(request: NextRequest) {
   return readPrivateJson(request, MAX_JSON_REQUEST_BODY_BYTES)
@@ -64,6 +67,7 @@ function changeErrorResponse(error: ClinicTreatmentChangeError) {
   if (error === "unauthorized") return privateJson({ code: "CLINIC_TREATMENT_UNAUTHORIZED" }, 401)
   if (error === "forbidden") return privateJson({ code: "CLINIC_TREATMENT_ACCESS_DENIED" }, 403)
   if (error === "not-found") return privateJson({ code: "CLINIC_TREATMENT_NOT_FOUND" }, 404)
+  if (error === "assignment-required") return privateJson({ code: "ASSIGNMENT_REQUIRED" }, 422)
   if (error === "invalid-input") return privateJson({ code: "INVALID_INPUT" }, 400)
   if (error === "conflict") return privateJson({ code: "CLINIC_TREATMENT_CONFLICT" }, 409)
   if (error === "invalid-data") return privateJson({ code: "CLINIC_TREATMENT_INVALID_RESPONSE" }, 502)

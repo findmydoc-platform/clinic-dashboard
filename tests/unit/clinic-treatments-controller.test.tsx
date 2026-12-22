@@ -1,4 +1,5 @@
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, render, screen, fireEvent, cleanup, renderHook } from "@testing-library/react"
+import { TreatmentDialog } from "@/features/clinic-dashboard/clinic-profile/components/organisms/TreatmentDialog"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useClinicTreatmentsController } from "@/features/clinic-dashboard/clinic-profile/hooks/useClinicTreatmentsController"
 import { ClinicTreatmentCommandError } from "@/features/clinic-dashboard/clinic-profile/model/clinic-treatment-commands"
@@ -314,5 +315,65 @@ describe("clinic treatments controller", () => {
     act(() => hook.result.current.actions.openCreate())
 
     expect(hook.result.current.model.dialogOpen).toBe(false)
+  })
+})
+
+it("retries a price change against the latest revision without deleting concurrent aftercare", async () => {
+  for (const method of ["showModal", "close"])
+    Object.defineProperty(HTMLDialogElement.prototype, method, {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = method === "showModal"
+      },
+    })
+  const offering = clinicTreatmentSnapshotFixture.offerings[0]!
+  const latest = { ...offering, revision: "revision-2", offerDetails: { aftercare: "Rest for 24 hours" } }
+  const commands = {
+    createTreatment: vi.fn(),
+    updateTreatment: vi
+      .fn(async () => latest)
+      .mockRejectedValueOnce(new ClinicTreatmentCommandError("conflict", "stale")),
+    loadTreatments: vi.fn(async () => ({ ...clinicTreatmentSnapshotFixture, offerings: [latest] })),
+  }
+  function Editor() {
+    const { actions, model } = useClinicTreatmentsController({
+      commands,
+      initialSnapshot: clinicTreatmentSnapshotFixture,
+      management: "interactive",
+    })
+    return (
+      <>
+        <button type="button" onClick={() => actions.openOffering(offering)}>
+          Edit
+        </button>
+        {model.dialogOpen && (
+          <TreatmentDialog
+            open
+            availableTreatments={[]}
+            initialTreatment={model.selectedOffering}
+            isBusy={model.isBusy}
+            isReadOnly={false}
+            onOpenChange={actions.setDialogOpen}
+            onSave={actions.save}
+          />
+        )}
+      </>
+    )
+  }
+  render(<Editor />)
+  fireEvent.click(screen.getByText("Edit"))
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1234" } })
+  await act(async () => {
+    fireEvent.click(screen.getByText("Save changes"))
+  })
+  expect(screen.getByDisplayValue("Rest for 24 hours")).toBeTruthy()
+  await act(async () => {
+    fireEvent.click(screen.getByText("Save changes"))
+  })
+  expect(commands.updateTreatment).toHaveBeenLastCalledWith(offering.id, {
+    price: 1234,
+    active: offering.active,
+    expectedRevision: "revision-2",
+    offerDetails: undefined,
   })
 })

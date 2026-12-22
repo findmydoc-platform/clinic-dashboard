@@ -8,26 +8,30 @@ import type {
 
 export type { NotificationItem, NotificationReadQuery, NotificationsResponse }
 export type NotificationView = "unread" | "all"
+
+export function lastNotificationMember(item: NotificationItem) {
+  return item.members.at(-1) ?? item.members[0]
+}
+
 export function visibleNotificationItems(
   items: readonly NotificationItem[],
   now: number,
 ): NotificationItem[] {
   const visible: NotificationItem[] = []
   for (const item of items) {
-    const members = item.members.filter((member) => Date.parse(member.expiresAt) > now)
-    if (!members.length) continue
+    const [oldest, ...remaining] = item.members.filter((member) => Date.parse(member.expiresAt) > now)
+    if (!oldest) continue
     if (item.kind === "patient_message_group") {
-      const oldest = members[0]!
       const anchorId = oldest.sourceOccurrence.id
       visible.push({
         ...item,
-        members,
+        members: [oldest, ...remaining],
         display: {
           ...item.display,
-          eventLabel: members.length === 1 ? "1 new message" : `${members.length} new messages`,
+          eventLabel: remaining.length === 0 ? "1 new message" : `${remaining.length + 1} new messages`,
         },
         destination:
-          item.members[0]?.notificationId === oldest.notificationId
+          item.members[0].notificationId === oldest.notificationId
             ? item.destination
             : {
                 kind: "inquiry",
@@ -38,8 +42,8 @@ export function visibleNotificationItems(
     } else visible.push(item)
   }
   return visible.sort((left, right) => {
-    const newestLeft = left.members.at(-1)!
-    const newestRight = right.members.at(-1)!
+    const newestLeft = lastNotificationMember(left)
+    const newestRight = lastNotificationMember(right)
     return (
       newestRight.occurredAt.localeCompare(newestLeft.occurredAt) ||
       newestRight.sourceOccurrence.id.localeCompare(newestLeft.sourceOccurrence.id, "en", {

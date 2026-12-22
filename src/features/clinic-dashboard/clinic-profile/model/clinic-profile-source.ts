@@ -1,3 +1,5 @@
+import type { ClinicVisitInformation } from "./visit-information"
+
 export const clinicProfileSupportedLanguageValues = [
   "german",
   "english",
@@ -67,6 +69,7 @@ export type ClinicProfileSourceFields = Readonly<{
   name: string
   openingHours?: ClinicProfileOpeningHours
   supportedLanguages: readonly ClinicProfileSupportedLanguage[]
+  visitInformation?: ClinicVisitInformation
 }>
 
 export type PublishedClinicProfile = Readonly<
@@ -99,6 +102,7 @@ export type ClinicProfileDraftInput = Readonly<{
   name: string
   openingHours?: ClinicProfileOpeningHours
   supportedLanguages: readonly ClinicProfileSupportedLanguage[]
+  visitInformation?: ClinicVisitInformation
 }>
 
 export type ClinicProfileDraftCreateInput = Readonly<{
@@ -146,6 +150,7 @@ function cloneSourceFields<TProfile extends ClinicProfileSourceFields>(profile: 
     },
     openingHours: cloneOpeningHours(profile.openingHours),
     supportedLanguages: [...profile.supportedLanguages],
+    visitInformation: structuredClone(profile.visitInformation),
   }
 }
 
@@ -169,5 +174,6 @@ export function createClinicProfileDraftInput(profile: ClinicProfileSourceFields
     name: profile.name,
     openingHours: cloneOpeningHours(profile.openingHours),
     supportedLanguages: [...profile.supportedLanguages],
+    visitInformation: structuredClone(profile.visitInformation),
   }
 }

@@ -1,3 +1,4 @@
+import { controlledTeam, resetControlledTeams } from "./controlled-clinic-state"
 import "server-only"
 
 import type {
@@ -18,47 +19,19 @@ const controlledMedicalSpecialties = [
   { id: "specialty-dermatology", name: "Dermatology" },
 ] as const satisfies readonly MedicalSpecialtyOption[]
 
-const initialControlledDoctors = [
-  {
-    active: true,
-    biography: "Cardiologist focused on clear, patient-centred treatment planning.",
-    experienceYears: 12,
-    firstName: "Amelia",
-    gender: "female",
-    id: "controlled-doctor-1",
-    languages: ["english", "german"],
-    lastName: "Carter",
-    qualifications: ["MD", "FESC"],
-    specialties: [
-      {
-        id: "controlled-doctor-specialty-1",
-        medicalSpecialtyId: "specialty-cardiology",
-        medicalSpecialtyName: "Cardiology",
-        specializationLevel: "specialist",
-      },
-    ],
-    title: "dr",
-  },
-] as const satisfies readonly DoctorProfile[]
-
-type ClinicDoctorState = {
-  doctors: DoctorProfile[]
-  doctorSequence: number
-  specialtySequence: number
-  imageSequence: number
-}
-const clinicStates = new Map<string, ClinicDoctorState>()
-
 function cloneSpecialty(specialty: DoctorSpecialtyAssignment): DoctorSpecialtyAssignment {
   return { ...specialty }
 }
 
-function cloneDoctor(doctor: DoctorProfile): DoctorProfile {
+function cloneDoctor(doctor: DoctorProfile, includeTreatments = false): DoctorProfile {
   return {
     ...doctor,
     languages: [...doctor.languages],
     qualifications: [...doctor.qualifications],
     specialties: doctor.specialties.map(cloneSpecialty),
+    treatments: includeTreatments
+      ? (doctor.treatments?.map((treatment) => ({ ...treatment })) ?? [])
+      : undefined,
   }
 }
 
@@ -72,27 +45,37 @@ function sortDoctors(left: DoctorProfile, right: DoctorProfile) {
   )
 }
 
-export function resetControlledDoctorProfileProvider() {
-  clinicStates.clear()
-}
+export const resetControlledDoctorProfileProvider = resetControlledTeams
 
-export function createControlledDoctorProfileProvider(clinicId = "controlled-clinic"): DoctorProfileProvider {
-  let state = clinicStates.get(clinicId)
-  if (!state) {
-    state = {
-      doctors: initialControlledDoctors.map((doctor) => ({
-        ...cloneDoctor(doctor),
-        ...(clinicId === "controlled-clinic" ? {} : { firstName: "Noah", lastName: "Bennett" }),
-        id: clinicId === "controlled-clinic" ? doctor.id : `${clinicId}-${doctor.id}`,
-      })),
-      doctorSequence: 1,
-      specialtySequence: 1,
-      imageSequence: 0,
-    }
-    clinicStates.set(clinicId, state)
-  }
-  const current = state
+export function createControlledDoctorProfileProvider(
+  clinicId = "controlled-clinic",
+  scenario?: string,
+): DoctorProfileProvider {
+  const state = controlledTeam(clinicId, scenario)
+  const current = state.team
   return {
+    async changePair(input) {
+      return state.change(input)
+    },
+    async assignTreatments(doctorId, assignments) {
+      const doctor = current.doctors.find(({ id }) => id === doctorId)
+      const offeringIds = new Set(state.offerings().map(({ id }) => id))
+      if (!doctor || assignments.some(({ offeringId }) => !offeringIds.has(offeringId)))
+        return { ok: false, error: "not-found" }
+      const treatments = [...(doctor.treatments ?? [])]
+      for (const assignment of assignments) {
+        const existing = treatments.find(({ offeringId }) => offeringId === assignment.offeringId)
+        if (existing && existing.specializationLevel !== assignment.specializationLevel)
+          return { ok: false, error: "invalid-data" }
+        if (!existing) {
+          treatments.push({ ...assignment, id: `${doctorId}-${assignment.offeringId}` })
+        }
+      }
+      current.doctors = current.doctors.map((candidate) =>
+        candidate.id === doctorId ? { ...candidate, treatments } : candidate,
+      )
+      return { ok: true, value: treatments }
+    },
     async loadImage() {
       return { ok: false, error: "not-found" }
     },
@@ -133,12 +116,15 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
       )
       return { ok: true, value: assignment }
     },
-    async loadDirectory() {
+    async loadDirectory(options) {
       return {
         ok: true,
         value: {
-          doctors: current.doctors.map(cloneDoctor).sort(sortDoctors),
+          doctors: current.doctors
+            .map((doctor) => cloneDoctor(doctor, options?.includeTreatments))
+            .sort(sortDoctors),
           medicalSpecialties: controlledMedicalSpecialties.map((specialty) => ({ ...specialty })),
+          ...(options?.includeTreatments ? { treatmentAssignmentStatus: "ready" as const } : {}),
           status: "ready",
         },
       }
@@ -168,6 +154,9 @@ export function createControlledDoctorProfileProvider(clinicId = "controlled-cli
       const doctor = current.doctors.find((candidate) => candidate.id === doctorId)
       if (!doctor) return { error: "not-found", ok: false }
 
+      if (doctor.active && input.active === false) return { ok: false, error: "conflict" }
+      if (input.active && !doctor.active && !doctor.treatments?.length)
+        return { ok: false, error: "assignment-required" }
       const { biography, experienceYears, title, ...fields } = input
       const updated = {
         ...doctor,
