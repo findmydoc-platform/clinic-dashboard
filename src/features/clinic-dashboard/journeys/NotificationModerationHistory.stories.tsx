@@ -100,42 +100,41 @@ const moderationHistoryRender: NonNullable<Story["render"]> = function Moderatio
     </div>
   )
 }
+const verifyModerationHistory: NonNullable<Story["play"]> = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(await canvas.findByText("Inquiry restricted")).toBeVisible()
+  await expect(canvas.getByText("Inquiry restored")).toBeVisible()
+  await expect(canvas.getByText("Restriction lifted")).toBeVisible()
+  await expect(canvas.getByRole("button", { name: "Notifications, 3 unread notifications" })).toBeVisible()
+  await userEvent.click(canvas.getByRole("button", { name: "Options for Inquiry restricted" }))
+  await userEvent.click(await canvas.findByRole("menuitem", { name: "Mark as read: Inquiry restricted" }))
+  await expect(
+    await canvas.findByRole("button", { name: "Notifications, 2 unread notifications" }),
+  ).toBeVisible()
+  await expect(canvas.queryByText("Inquiry restricted")).not.toBeInTheDocument()
+  await expect(canvas.getByText("Inquiry restored")).toBeVisible()
+  await expect(canvas.getByText("Restriction lifted")).toBeVisible()
+  await userEvent.click(canvas.getByRole("tab", { name: "All" }))
+  await expect(await canvas.findByText("Inquiry restricted")).toBeVisible()
+  await expect(
+    canvas.queryByRole("button", { name: "Options for Inquiry restricted" }),
+  ).not.toBeInTheDocument()
+}
+
 export const ModerationDistinctRestorationAndAppeal: Story = {
   args: { initialState: { status: "ready", response: moderationHistory } },
   render: moderationHistoryRender,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(await canvas.findByText("Inquiry restricted")).toBeVisible()
-    await expect(canvas.getByText("Inquiry restored")).toBeVisible()
-    await expect(canvas.getByText("Restriction lifted")).toBeVisible()
-    await expect(canvas.getByRole("button", { name: "Notifications, 3 unread notifications" })).toBeVisible()
-    await userEvent.click(canvas.getByRole("button", { name: "Options for Inquiry restricted" }))
-    await userEvent.click(await canvas.findByRole("menuitem", { name: "Mark as read: Inquiry restricted" }))
-    await expect(
-      await canvas.findByRole("button", { name: "Notifications, 2 unread notifications" }),
-    ).toBeVisible()
-    await expect(canvas.queryByText("Inquiry restricted")).not.toBeInTheDocument()
-    await expect(canvas.getByText("Inquiry restored")).toBeVisible()
-    await expect(canvas.getByText("Restriction lifted")).toBeVisible()
-    await userEvent.click(canvas.getByRole("tab", { name: "All" }))
-    await expect(await canvas.findByText("Inquiry restricted")).toBeVisible()
-    await expect(
-      canvas.queryByRole("button", { name: "Options for Inquiry restricted" }),
-    ).not.toBeInTheDocument()
-  },
+  play: verifyModerationHistory,
 }
 export const ModerationMobileHistory: Story = {
   ...ModerationDistinctRestorationAndAppeal,
   globals: { viewport: { value: "mobile320Short" } },
 }
 export const ModerationDarkHistory: Story = {
-  render: moderationHistoryRender,
-  play: async ({ canvasElement }) => {
+  ...ModerationDistinctRestorationAndAppeal,
+  play: async (context) => {
     await expect(document.documentElement).toHaveClass("dark")
-    const canvas = within(canvasElement)
-    await expect(await canvas.findByText("Inquiry restricted")).toBeVisible()
-    await expect(canvas.getByText("Inquiry restored")).toBeVisible()
-    await expect(canvas.getByText("Restriction lifted")).toBeVisible()
+    await verifyModerationHistory(context)
   },
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
 }

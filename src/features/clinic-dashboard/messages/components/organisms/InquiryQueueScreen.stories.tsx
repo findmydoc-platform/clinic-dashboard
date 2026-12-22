@@ -638,6 +638,20 @@ export const ContinuationRetainsEntries: Story = {
   },
 }
 
+const verifyContinuationRetry: NonNullable<Story["play"]> = async ({ canvasElement, args }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByRole("alert")).toHaveTextContent("More inquiries could not be loaded.")
+  await expect(canvas.getByRole("list", { name: "Inquiries" })).toBeVisible()
+  const retry = canvas.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(retry).toBeEnabled()
+  retry.focus()
+  await userEvent.keyboard("{Enter}")
+  await expect(args.actions.onQueueRefresh).toHaveBeenCalledOnce()
+  await expect(canvas.getByRole("heading", { name: "Inquiries" })).toHaveFocus()
+  await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
+}
+
 export const FailedContinuationMobile: Story = {
   globals: { viewport: { value: "mobile320Short" } },
   args: {
@@ -648,30 +662,14 @@ export const FailedContinuationMobile: Story = {
       nextCursor: "synthetic-next-page",
     },
   },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole("alert")).toHaveTextContent("More inquiries could not be loaded.")
-    await expect(canvas.getByRole("list", { name: "Inquiries" })).toBeVisible()
-    const retry = canvas.getByRole("button", { name: "Try again" })
-    retry.focus()
-    await userEvent.keyboard("{Enter}")
-    await expect(args.actions.onQueueRefresh).toHaveBeenCalledOnce()
-    await expect(canvas.getByRole("heading", { name: "Inquiries" })).toHaveFocus()
-    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
-  },
+  play: verifyContinuationRetry,
 }
 
 export const FailedContinuationDark: Story = {
   ...FailedContinuationMobile,
-  play: async ({ canvasElement }) => {
+  play: async (context) => {
     await expect(document.documentElement).toHaveClass("dark")
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole("alert")).toHaveTextContent("More inquiries could not be loaded.")
-    await expect(canvas.getByRole("list", { name: "Inquiries" })).toBeVisible()
-    const retry = canvas.getByRole("button", { name: "Try again" })
-    await expect(retry).toBeVisible()
-    await expect(retry).toBeEnabled()
-    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
+    await verifyContinuationRetry(context)
   },
   globals: { viewport: { value: "mobile320Short" }, theme: "dark" },
 }

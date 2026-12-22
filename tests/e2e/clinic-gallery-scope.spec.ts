@@ -182,10 +182,10 @@ test("a delayed upload cannot populate the next clinic after browser navigation"
       description: "The browser canceled the held request before delivery.",
     })
   }
-  await openEditor(page)
-  await expect(
-    page.getByRole("region", { name: "Manage gallery" }).getByRole("button", { name: /^Edit image/ }),
-  ).toHaveCount(0)
+  const editor = await openEditor(page)
+  await expect(editor).toBeVisible()
+  await expect(editor.getByRole("heading", { name: "Add your clinic photos" })).toBeVisible()
+  await expect(editor.getByRole("button", { name: /^Edit image/ })).toHaveCount(0)
 })
 
 test("profile and gallery drafts survive restricted Back until original gallery cleanup runs once", async ({
