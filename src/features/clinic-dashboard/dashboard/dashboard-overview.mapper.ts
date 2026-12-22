@@ -142,9 +142,10 @@ export function createDashboardOverview({
         }
     : { value: missingValue, detail: missingDetail }
   const rating = reviewAverage?.state === "available" ? reviewAverage.value : null
+  const profileViews = supportedStage("profileViews")
   const journey: DashboardJourneyStage[] = [
     supportedStage("impressions"),
-    supportedStage("profileViews"),
+    profileViews,
     supportedStage("uniqueVisitors"),
     supportedStage("inquiries"),
   ]
@@ -162,7 +163,7 @@ export function createDashboardOverview({
         ? "temporarily-unavailable"
         : loadState.status,
     journey,
-    selectedMetric: journey.find((stage) => stage.id === selectedMetricId) ?? journey[1],
+    selectedMetric: journey.find((stage) => stage.id === selectedMetricId) ?? profileViews,
     reviews: {
       average: reviewDisplay.value,
       count: reviewCount,
