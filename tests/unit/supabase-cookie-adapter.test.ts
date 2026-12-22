@@ -71,6 +71,15 @@ describe("Supabase cookie adapter", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store")
   })
 
+  it("keeps explicit cookie cleanup on service errors outside session recovery", () => {
+    const request = new NextRequest("https://clinics.preview.findmydoc.eu/api/auth/callback")
+    const routeClient = createRouteSupabaseClient(request)
+    const options = createServerClientMock.mock.calls.at(-1)![2]
+    options.cookies.setAll([{ name: "clinic-dashboard-auth", value: "", options: { maxAge: 0 } }], {})
+    const response = routeClient.applyToResponse(NextResponse.json({}, { status: 503 }))
+    expect(response.cookies.get("clinic-dashboard-auth")?.maxAge).toBe(0)
+  })
+
   it.each([false, true])(
     "keeps the next mutation verifiable while honoring explicit CSRF clear %s",
     (clear) => {

@@ -243,7 +243,9 @@ export async function handleClinicDashboardReauthenticate(request: NextRequest) 
     () => ({ status: "temporarily-unavailable" }) as const,
   )
   if (currentAccess.status === "temporarily-unavailable") {
-    return applyClient(errorResponse("AUTH_TEMPORARILY_UNAVAILABLE", 503), routeClient)
+    return routeClient.applyToResponse(errorResponse("AUTH_TEMPORARILY_UNAVAILABLE", 503), {
+      preserveSession: true,
+    })
   }
   if (currentAccess.status === "unauthenticated" || currentAccess.status === "unauthorized") {
     return applyClient(errorResponse("ACCOUNT_UNAVAILABLE", 401), routeClient)
@@ -259,7 +261,9 @@ export async function handleClinicDashboardReauthenticate(request: NextRequest) 
     () => "unavailable" as const,
   )
   if (currentSession === "unavailable")
-    return applyClient(errorResponse("AUTH_TEMPORARILY_UNAVAILABLE", 503), routeClient)
+    return routeClient.applyToResponse(errorResponse("AUTH_TEMPORARILY_UNAVAILABLE", 503), {
+      preserveSession: true,
+    })
   if (!currentSession?.isClinicAccount) {
     return applyClient(errorResponse("ACCOUNT_UNAVAILABLE", 401), routeClient)
   }
@@ -538,7 +542,11 @@ export async function handleClinicDashboardBootstrap(request: NextRequest) {
   if (routeClient && (access.status === "unauthenticated" || access.status === "unauthorized")) {
     return applyClientAndClear(response, routeClient, request)
   }
-  return applyClient(response, routeClient)
+  return (
+    routeClient?.applyToResponse(response, {
+      preserveSession: access.status === "temporarily-unavailable",
+    }) ?? response
+  )
 }
 
 export async function getCompletionAccess(

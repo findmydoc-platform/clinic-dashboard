@@ -66,7 +66,12 @@ function bootstrap(status = 200) {
   )
 }
 
-function installClient({ refreshFails = false, losesSession = false, unavailable = false } = {}) {
+function installClient({
+  refreshFails = false,
+  losesSession = false,
+  unavailable = false,
+  verificationFails = false,
+} = {}) {
   let token = "old-token"
   const auth = {
     getClaims: vi.fn(async () => ({
@@ -88,6 +93,7 @@ function installClient({ refreshFails = false, losesSession = false, unavailable
       }
       token = "new-token"
       if (losesSession) auth.getClaims.mockResolvedValue({ data: { claims: null }, error: null } as never)
+      if (verificationFails) auth.getClaims.mockResolvedValue({ data: null, error: { status: 503 } } as never)
       options.cookies.setAll(
         [
           { name: "clinic-dashboard-auth", value: "new-cookie", options: { domain: "unsafe.example" } },
@@ -145,6 +151,16 @@ describe("initial-read session recovery", () => {
     expect(response.headers.get("location")).toBe(`${origin}/access?state=temporarily-unavailable`)
     expect(response.cookies.get("clinic-dashboard-auth")).toBeUndefined()
     expect(response.cookies.get("clinic-dashboard-auth.0")).toBeUndefined()
+    expect(auth.signOut).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("retains rotated cookies and blocks access when verification returns an error", async () => {
+    const auth = installClient({ verificationFails: true })
+    const response = await POST(request())
+    expect(response.headers.get("location")).toBe(`${origin}/access?state=temporarily-unavailable`)
+    expect(response.cookies.get("clinic-dashboard-auth")?.value).toBe("new-cookie")
+    expect(response.cookies.get("clinic_dashboard_csrf")?.value).toBeTruthy()
     expect(auth.signOut).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
   })

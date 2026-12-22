@@ -68,7 +68,7 @@ function writesSession(cookie: CookieMutation) {
 }
 
 export type RouteSupabaseClient = Readonly<{
-  applyToResponse: (response: NextResponse, options?: { preserveSession?: boolean }) => NextResponse
+  applyToResponse: (response: NextResponse, options?: { preserveSession: boolean }) => NextResponse
   client: SupabaseClient
 }>
 
@@ -87,9 +87,9 @@ export function createRouteSupabaseClient(request: NextRequest): RouteSupabaseCl
   })
 
   return {
-    applyToResponse(response, { preserveSession = response.status === 503 } = {}) {
+    applyToResponse(response, options) {
       const cookieMutations = batches.flatMap((batch) =>
-        preserveSession && !batch.some(writesSession)
+        options?.preserveSession && !batch.some(writesSession)
           ? batch.filter((cookie) => !isAuthCookie(cookie))
           : batch,
       )
