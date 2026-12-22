@@ -72,6 +72,27 @@ describe("notification count expiry scheduling", () => {
 })
 
 describe("personal notification navigation ownership", () => {
+  it("waits thirty seconds to refresh after the fourth transient read failure", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
+    const load = vi.fn<NotificationCommands["load"]>().mockResolvedValue({
+      ok: false,
+      error: "SERVICE_UNAVAILABLE",
+    })
+    const api = { ...notificationCommandsFixture, load }
+    renderHook(() => useNotificationCenterController(api, { status: "loading" }, true))
+    await act(async () => {})
+
+    for (const delay of [5_000, 10_000, 20_000]) {
+      await act(() => vi.advanceTimersByTimeAsync(delay + 1))
+    }
+    expect(load).toHaveBeenCalledTimes(4)
+
+    await act(() => vi.advanceTimersByTimeAsync(29_999))
+    expect(load).toHaveBeenCalledTimes(4)
+    await act(() => vi.advanceTimersByTimeAsync(2))
+    expect(load).toHaveBeenCalledTimes(5)
+  })
+
   it("resumes reading the selected view after an offline switch during a pending refresh", async () => {
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
     const load = vi.fn<NotificationCommands["load"]>(notificationCommandsFixture.load)
