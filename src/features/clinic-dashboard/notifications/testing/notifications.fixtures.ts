@@ -1,4 +1,15 @@
-import type { NotificationCommands, NotificationsResponse } from "../model/notifications"
+import type { NotificationCommands, NotificationItem, NotificationsResponse } from "../model/notifications"
+
+type NotificationMember = NotificationItem["members"][number]
+
+export function updateNotificationFixtureMembers(
+  item: NotificationItem,
+  update: (member: NotificationMember, index: number) => NotificationMember,
+): NotificationItem {
+  const [first, ...rest] = item.members
+  if (item.kind === "occurrence") return { ...item, members: [update(first, 0)] }
+  return { ...item, members: [update(first, 0), ...rest.map((member, index) => update(member, index + 1))] }
+}
 
 export const notificationPageFixture = {
   contractVersion: "clinic-notifications-v1",
