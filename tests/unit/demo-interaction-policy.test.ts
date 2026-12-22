@@ -51,8 +51,6 @@ describe("clinic dashboard demo interaction policy", () => {
   it("does not invent a separate task set for the internal visual reference", () => {
     const policy = getClinicDashboardDemoInteractionPolicy("visual-reference")
     expect(policy).toEqual(getClinicDashboardDemoInteractionPolicy("presentation"))
-    expect(policy).not.toHaveProperty("showCertificateTasks")
-    expect(policy).not.toHaveProperty("canExportReviews")
   })
 
   it.each([

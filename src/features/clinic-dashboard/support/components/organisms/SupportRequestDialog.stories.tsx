@@ -22,13 +22,15 @@ async function fill(canvasElement: HTMLElement) {
   )
   await userEvent.click(canvas.getByRole("button", { name: "Send support request" }))
 }
+const checkEmptyForm: NonNullable<Story["play"]> = async ({ canvasElement }) => {
+  const c = within(canvasElement)
+  await expect(c.queryByRole("combobox")).not.toBeInTheDocument()
+  await expect(c.queryByLabelText("Optional screenshot")).not.toBeInTheDocument()
+  await expect(c.getByText(/Do not include patient data/)).toBeVisible()
+}
+
 export const Empty: Story = {
-  play: async ({ canvasElement }) => {
-    const c = within(canvasElement)
-    await expect(c.queryByRole("combobox")).not.toBeInTheDocument()
-    await expect(c.queryByLabelText("Optional screenshot")).not.toBeInTheDocument()
-    await expect(c.getByText(/Do not include patient data/)).toBeVisible()
-  },
+  play: checkEmptyForm,
 }
 export const ValidationErrors: Story = {
   play: async ({ canvasElement }) => {
@@ -68,17 +70,19 @@ export const ConfirmedFailure: Story = {
     )
   },
 }
+const checkUnknownOutcome: NonNullable<Story["play"]> = async ({ canvasElement }) => {
+  await fill(canvasElement)
+  const c = within(canvasElement)
+  await expect(await c.findByRole("alert")).toHaveTextContent("may create a duplicate request")
+  await expect(c.getByRole("textbox", { name: "Message" })).toHaveValue(
+    "The clinic profile fails to save the changes.",
+  )
+}
+
 export const UnknownOutcome: Story = {
   ...ConfirmedFailure,
   args: { send: async () => ({ status: "unknown" }) },
-  play: async ({ canvasElement }) => {
-    await fill(canvasElement)
-    const c = within(canvasElement)
-    await expect(await c.findByRole("alert")).toHaveTextContent("may create a duplicate request")
-    await expect(c.getByRole("textbox", { name: "Message" })).toHaveValue(
-      "The clinic profile fails to save the changes.",
-    )
-  },
+  play: checkUnknownOutcome,
 }
 export const Mobile320ShortForm: Story = {
   ...Empty,
@@ -92,8 +96,29 @@ export const Mobile320ShortForm: Story = {
     await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth)
   },
 }
-export const DarkForm: Story = { ...Empty, globals: { theme: "dark" } }
-export const DarkUnknownOutcome: Story = { ...UnknownOutcome, globals: { theme: "dark" } }
+export const DarkForm: Story = {
+  ...Empty,
+  globals: { theme: "dark" },
+  play: async (context) => {
+    await checkEmptyForm(context)
+    const { canvasElement } = context
+    const dialog = within(canvasElement).getByRole("dialog")
+    await expect(canvasElement.ownerDocument.documentElement).toHaveClass("dark")
+    await expect(dialog).toBeVisible()
+    await expect(within(dialog).getByRole("textbox", { name: "Subject" })).toHaveValue("")
+    await expect(within(dialog).getByRole("textbox", { name: "Message" })).toHaveValue("")
+  },
+}
+export const DarkUnknownOutcome: Story = {
+  ...UnknownOutcome,
+  globals: { theme: "dark" },
+  play: async (context) => {
+    await checkUnknownOutcome(context)
+    const { canvasElement } = context
+    await expect(canvasElement.ownerDocument.documentElement).toHaveClass("dark")
+    await expect(within(canvasElement).getByRole("alert")).toBeVisible()
+  },
+}
 function FocusHarness({ send = accepted }: Readonly<{ send?: SupportCommand }>) {
   const [open, setOpen] = useState(false)
   return (

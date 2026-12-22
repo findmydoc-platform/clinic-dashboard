@@ -46,25 +46,62 @@ export const KeyboardExplanation: Story = {
   },
 }
 
+function explanationContrast(explanation: HTMLElement): number {
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = 1
+  const paint = canvas.getContext("2d", { willReadFrequently: true })!
+  const backgrounds: string[] = []
+  for (let element: HTMLElement | null = explanation; element; element = element.parentElement) {
+    backgrounds.unshift(getComputedStyle(element).backgroundColor)
+  }
+
+  function luminance() {
+    const [red, green, blue, alpha] = paint.getImageData(0, 0, 1, 1).data
+    expect(alpha).toBe(255)
+    const linearize = (value: number) => {
+      const srgb = value / 255
+      return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * linearize(red) + 0.7152 * linearize(green) + 0.0722 * linearize(blue)
+  }
+
+  for (const background of backgrounds) {
+    paint.fillStyle = background
+    paint.fillRect(0, 0, 1, 1)
+  }
+  const background = luminance()
+  paint.fillStyle = getComputedStyle(explanation).color
+  paint.fillRect(0, 0, 1, 1)
+  const foreground = luminance()
+  return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
+}
+
+async function closeExplanation(canvasElement: HTMLElement, dark = false) {
+  const page = within(document.body)
+  await userEvent.click(within(canvasElement).getByRole("button", { name: "About Profile views" }))
+  const popup = page.getByRole("dialog", { name: "About Profile views" })
+  await expect(popup).toBeVisible()
+  if (dark) {
+    await expect(document.documentElement).toHaveClass("dark")
+    const explanation = within(popup).getByText(/analytics consent/)
+    expect(explanationContrast(explanation)).toBeGreaterThanOrEqual(4.5)
+  }
+  const bounds = popup.getBoundingClientRect()
+  await expect(bounds.left).toBeGreaterThanOrEqual(0)
+  await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
+  await expect(popup).toHaveTextContent("analytics consent")
+  await userEvent.click(page.getByRole("button", { name: "Close explanation" }))
+  await waitFor(() =>
+    expect(page.queryByRole("dialog", { name: "About Profile views" })).not.toBeInTheDocument(),
+  )
+}
+
 export const NarrowViewport: Story = {
   globals: { viewport: { value: "mobile320Short" } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const page = within(document.body)
-    await userEvent.click(canvas.getByRole("button", { name: "About Profile views" }))
-    const popup = page.getByRole("dialog", { name: "About Profile views" })
-    await expect(popup).toBeVisible()
-    const bounds = popup.getBoundingClientRect()
-    await expect(bounds.left).toBeGreaterThanOrEqual(0)
-    await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
-    await userEvent.click(page.getByRole("button", { name: "Close explanation" }))
-    await waitFor(() =>
-      expect(page.queryByRole("dialog", { name: "About Profile views" })).not.toBeInTheDocument(),
-    )
-  },
+  play: async ({ canvasElement }) => closeExplanation(canvasElement),
 }
 
 export const DarkExplanation: Story = {
-  ...NarrowViewport,
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
+  play: async ({ canvasElement }) => closeExplanation(canvasElement, true),
 }

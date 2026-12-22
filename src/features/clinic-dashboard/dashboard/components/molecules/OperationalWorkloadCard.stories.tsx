@@ -46,6 +46,27 @@ export const Updating: Story = {
     expect(canvas.queryByRole("status")).not.toBeInTheDocument()
   },
 }
+const verifyStaleRetry: NonNullable<Story["play"]> = async ({ args, canvasElement }) => {
+  const canvas = within(canvasElement)
+  const main = canvas.getByRole("button", { name: "Reviews to answer" })
+  expect(within(main).getByText("4")).toBeVisible()
+  expect(within(main).getByText("2 responses pending moderation")).toBeVisible()
+  expect(main).toHaveAccessibleDescription(/4.*Update failed. Showing previous values./)
+  const retry = canvas.getByRole("button", { name: "Retry Reviews to answer" })
+  expect(retry).toHaveAccessibleDescription("Update failed. Showing previous values.")
+  const status = canvas.getByRole("status")
+  await expect(status).toBeVisible()
+  await expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth)
+  await expect(status.scrollHeight).toBeLessThanOrEqual(status.clientHeight)
+  expect(retry).toBeVisible()
+  retry.focus()
+  expect(retry).toHaveFocus()
+  await userEvent.keyboard("{Enter}")
+  expect(args.onRetry).toHaveBeenCalledOnce()
+  expect(args.onOpen).not.toHaveBeenCalled()
+  expect(main).toHaveFocus()
+}
+
 export const Stale: Story = {
   args: {
     title: "Reviews to answer",
@@ -54,19 +75,13 @@ export const Stale: Story = {
     state: { status: "ready", count: 4, refreshState: "stale" },
     secondaryText: "2 responses pending moderation",
   },
-  play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement)
-    const main = canvas.getByRole("button", { name: "Reviews to answer" })
-    expect(within(main).getByText("4")).toBeVisible()
-    expect(within(main).getByText("2 responses pending moderation")).toBeVisible()
-    expect(main).toHaveAccessibleDescription(/4.*Update failed. Showing previous values./)
-    const retry = canvas.getByRole("button", { name: "Retry Reviews to answer" })
-    expect(retry).toHaveAccessibleDescription("Update failed. Showing previous values.")
-    retry.focus()
-    await userEvent.keyboard("{Enter}")
-    expect(args.onRetry).toHaveBeenCalled()
-    expect(args.onOpen).not.toHaveBeenCalled()
-    expect(main).toHaveFocus()
+  play: verifyStaleRetry,
+}
+export const StaleDark: Story = {
+  ...Stale,
+  globals: { theme: "dark" },
+  play: async (context) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    await verifyStaleRetry(context)
   },
 }
-export const StaleDark: Story = { ...Stale, globals: { theme: "dark" } }

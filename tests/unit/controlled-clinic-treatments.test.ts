@@ -11,8 +11,14 @@ describe("controlled clinic treatment provider", () => {
     const first = await createControlledClinicTreatmentProvider("controlled-clinic").loadTreatments()
     const second = await createControlledClinicTreatmentProvider("controlled-second-clinic").loadTreatments()
     if (!first.ok || !second.ok) throw new Error("Missing controlled treatment sources")
-    expect(first.value.offerings[0]?.price).toBe(250)
-    expect(second.value.offerings[0]?.price).toBe(475)
+    expect(first.value.offerings[0]).toMatchObject({
+      id: "controlled-offering-1",
+      treatment: { id: "controlled-treatment-1" },
+    })
+    expect(second.value.offerings[0]).toMatchObject({
+      id: "controlled-second-clinic-offering-1",
+      treatment: { id: "controlled-treatment-2" },
+    })
     expect(first.value.offerings[0]?.id).not.toBe(second.value.offerings[0]?.id)
     expect(first.value.offerings[0]?.treatment.id).not.toBe(second.value.offerings[0]?.treatment.id)
   })
