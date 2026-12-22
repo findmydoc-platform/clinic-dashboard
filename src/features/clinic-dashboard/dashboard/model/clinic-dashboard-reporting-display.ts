@@ -97,5 +97,8 @@ export function formatReportingObservationTimestamp(timestamp: string, timezone:
       .map(({ type, value }) => [type, value]),
   )
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-  return `${Number(parts.day)} ${months[Number(parts.month) - 1]} ${parts.year}, ${parts.hour.padStart(2, "0")}:${parts.minute.padStart(2, "0")}`
+  const { day, month, year, hour, minute } = parts
+  const monthName = months[Number(month) - 1]
+  if (!day || !monthName || !year || !hour || !minute) throw new RangeError("Incomplete reporting timestamp")
+  return `${Number(day)} ${monthName} ${year}, ${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`
 }

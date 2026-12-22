@@ -3,6 +3,9 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { Camera, CirclePlus, X } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
+import { usePairChange } from "../../hooks/usePairChange"
+import type { ChangePair } from "../../model/doctor-treatment-contract"
+import { PairChangeReview } from "../molecules/PairChangeReview"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -17,8 +20,10 @@ import {
   doctorTitleValues,
   type DoctorLanguage,
   type DoctorProfile,
+  type DoctorTreatmentOptions,
   type MedicalSpecialtyOption,
 } from "../../model/doctor-profile"
+import { DoctorTreatmentAssignments } from "../molecules/DoctorTreatmentAssignments"
 import {
   createDoctorProfileDraft,
   getDoctorProfileDraftErrors,
@@ -73,9 +78,12 @@ type DoctorProfileDialogProps = Readonly<{
   contextNavigation?: ReactNode
   initialDoctor?: DoctorProfile
   medicalSpecialties: readonly MedicalSpecialtyOption[]
+  treatmentOptions?: DoctorTreatmentOptions
   navigationNotice?: string
   onEditorPresenceChange?: (open: boolean) => void
   onNavigationRequestChange?: (request: DoctorEditorDepartureRequest | null) => void
+  onPairApplied?: () => void
+  onChangePair?: ChangePair
   onOpenChange: (open: boolean) => void
   onSave: (draft: DoctorProfileDraft, persistedDoctor?: DoctorProfile) => Promise<DoctorProfileSaveResult>
   open: boolean
@@ -150,6 +158,8 @@ function saveFailureMessage(
   result: DoctorProfileSaveResult,
   medicalSpecialties: readonly MedicalSpecialtyOption[],
 ) {
+  if (hasSaveFailure(result.failedSteps, "assignment-required"))
+    return "This doctor is still inactive. Reload Doctors and assign a treatment offer before activating the profile."
   if (hasSaveFailure(result.failedSteps, "profile-uncertain")) {
     return "The create request may have completed. Close this dialog and reload Doctors before trying again."
   }
@@ -158,6 +168,7 @@ function saveFailureMessage(
     if (failure.kind === "profile") return ["Profile details"]
     if (failure.kind === "image") return ["Profile photo"]
     if (failure.kind === "activation") return ["Profile activation"]
+    if (failure.kind === "treatments") return ["Treatment assignments"]
     if (failure.kind !== "specialty") return []
 
     const specialtyId = result.draft.specialties.find(
@@ -191,13 +202,17 @@ export function DoctorProfileDialog({
   contextNavigation,
   initialDoctor,
   medicalSpecialties,
+  treatmentOptions,
   navigationNotice,
+  onPairApplied,
+  onChangePair,
   onOpenChange,
   onEditorPresenceChange,
   onNavigationRequestChange,
   onSave,
   open,
 }: DoctorProfileDialogProps) {
+  const pair = usePairChange(onChangePair)
   const mounted = useRef(false)
   const initialDraft = useMemo(() => createDoctorProfileDraft(initialDoctor), [initialDoctor])
   const [draft, setDraft] = useState(initialDraft)
@@ -212,8 +227,9 @@ export function DoctorProfileDialog({
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string>()
   const imagePreviewUrlRef = useRef<string | undefined>(undefined)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const activationControl = useRef<HTMLButtonElement>(null)
   const initialFocusRef = useRef<HTMLSelectElement>(null)
-  const validationErrors = getDoctorProfileDraftErrors(draft)
+  const validationErrors = getDoctorProfileDraftErrors(draft, persistedDoctor)
   const specialtyErrorTarget = validationErrors.specialties ? specialtyValidationTarget(draft) : undefined
   const isDirty = draftFingerprint(draft) !== baseline
   const assignedSpecialtyIds = new Set(
@@ -223,7 +239,9 @@ export function DoctorProfileDialog({
     ({ medicalSpecialtyId, specializationLevel }) => !medicalSpecialtyId || !specializationLevel,
   )
   const hasAvailableSpecialty = medicalSpecialties.some(({ id }) => !assignedSpecialtyIds.has(id))
-  const isSaving = saveState === "saving"
+  const isSaving = saveState === "saving" || pair.isBusy
+  const deactivating = Boolean(persistedDoctor?.active && !draft.active)
+  const hasCombinedDeactivation = deactivating && draftFingerprint({ ...draft, active: true }) !== baseline
   const creationNeedsReload = draft.creationStatus === "unknown"
 
   const [hasPendingDeparture, setHasPendingDeparture] = useState(false)
@@ -338,6 +356,9 @@ export function DoctorProfileDialog({
         ? `doctor-specialty-level-${specialtyErrorTarget.clientId}`
         : `doctor-specialty-${specialtyErrorTarget.clientId}`
       : undefined
+    const invalidTreatment = draft.pendingTreatments.find(
+      ({ offeringId, specializationLevel }) => !offeringId || !specializationLevel,
+    )
     const candidates = [
       validationErrors.firstName ? "doctor-first-name" : undefined,
       validationErrors.lastName ? "doctor-last-name" : undefined,
@@ -347,6 +368,10 @@ export function DoctorProfileDialog({
       validationErrors.qualifications ? "doctor-qualifications" : undefined,
       validationErrors.languages ? "doctor-languages" : undefined,
       validationErrors.specialties ? specialtyControlId : undefined,
+      invalidTreatment
+        ? `doctor-treatment-${invalidTreatment.offeringId ? "level-" : ""}${invalidTreatment.clientId}`
+        : undefined,
+      validationErrors.active ? "doctor-activation" : undefined,
     ].filter(Boolean)
     const firstInvalidField = candidates[0] ? status.ownerDocument.getElementById(candidates[0]) : undefined
     firstInvalidField?.focus({ preventScroll: false })
@@ -354,10 +379,27 @@ export function DoctorProfileDialog({
 
   const save = async () => {
     if (isSaving) return
+    if (deactivating && persistedDoctor) {
+      if (hasCombinedDeactivation || !onChangePair) return
+      await pair.submit({
+        change: { kind: "deactivateDoctor", doctorId: persistedDoctor.id },
+        description: `Deactivate ${persistedDoctor.firstName} ${persistedDoctor.lastName}?`,
+        onApplied: () => {
+          finishDeparture()
+          onPairApplied?.()
+        },
+        onCancel: () => {
+          cancelDeparture()
+          updateDraft({ active: true })
+        },
+      })
+      return
+    }
     if (Object.keys(validationErrors).length > 0) {
+      cancelDeparture()
       pendingValidationFocus.current = true
       setValidationAttempts((attempts) => attempts + 1)
-      setStatusMessage("Review the highlighted fields.")
+      setStatusMessage("")
       return
     }
 
@@ -393,7 +435,7 @@ export function DoctorProfileDialog({
     setStatusMessage(saveFailureMessage(result, medicalSpecialties))
   }
 
-  return (
+  const editor = (
     <Modal
       dialogRef={registerDoctorDeparture}
       contentClassName="p-0 sm:p-0"
@@ -402,7 +444,9 @@ export function DoctorProfileDialog({
         discardConfirmation ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm font-bold text-[var(--destructive)]" role="alert">
-              {statusMessage || "Discard the unsaved changes?"}
+              {hasCombinedDeactivation
+                ? "Keep editing and save the profile before deactivating this doctor."
+                : statusMessage || "Discard the unsaved changes?"}
             </p>
             <div className="flex flex-col justify-end gap-2 sm:flex-row">
               <Button disabled={isSaving} onClick={cancelDeparture} variant="outline">
@@ -412,7 +456,7 @@ export function DoctorProfileDialog({
                 Discard changes
               </Button>
               {hasPendingDeparture ? (
-                <Button disabled={isSaving || creationNeedsReload} onClick={save}>
+                <Button disabled={isSaving || creationNeedsReload || hasCombinedDeactivation} onClick={save}>
                   {isSaving ? "Saving…" : "Save and continue"}
                 </Button>
               ) : null}
@@ -421,16 +465,20 @@ export function DoctorProfileDialog({
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p aria-live="polite" className="text-sm" ref={focusFirstInvalidField} role="status">
-              {statusMessage ||
-                (creationNeedsReload
-                  ? "Close this dialog and reload Doctors before trying to create this profile again."
-                  : "")}
+              {hasCombinedDeactivation
+                ? "Turn publication back on and save your edits before deactivating this doctor."
+                : (showValidation && Object.keys(validationErrors).length
+                    ? "Review the highlighted fields."
+                    : statusMessage) ||
+                  (creationNeedsReload
+                    ? "Close this dialog and reload Doctors before trying to create this profile again."
+                    : "")}
             </p>
             <div className="flex shrink-0 justify-end gap-2">
               <Button disabled={isSaving} onClick={requestClose} variant="outline">
                 Cancel
               </Button>
-              <Button disabled={isSaving || creationNeedsReload} onClick={save}>
+              <Button disabled={isSaving || creationNeedsReload || hasCombinedDeactivation} onClick={save}>
                 {isSaving ? "Saving…" : persistedDoctor ? "Save doctor" : "Add doctor"}
               </Button>
             </div>
@@ -441,7 +489,7 @@ export function DoctorProfileDialog({
       initialFocusRef={initialFocusRef}
       onOpenChange={(nextOpen) => (nextOpen ? onOpenChange(true) : requestClose())}
       open={open}
-      panelClassName="max-w-[59rem]"
+      panelClassName="max-w-[59rem] grid-cols-1"
       title={persistedDoctor ? "Edit doctor" : "Add doctor"}
     >
       {navigationNotice ? (
@@ -451,7 +499,7 @@ export function DoctorProfileDialog({
       ) : null}
       <fieldset
         ref={attachDoctorEditor}
-        className="grid md:grid-cols-[minmax(17rem,0.34fr)_minmax(0,0.66fr)]"
+        className="grid min-w-0 grid-cols-1 md:grid-cols-[minmax(17rem,34%)_minmax(0,1fr)]"
         disabled={isSaving}
       >
         <legend ref={registerDoctorPresence} className="sr-only">
@@ -512,6 +560,11 @@ export function DoctorProfileDialog({
           </div>
 
           <button
+            disabled={Boolean(persistedDoctor?.active && !onChangePair)}
+            ref={activationControl}
+            id="doctor-activation"
+            aria-invalid={Boolean(showValidation && validationErrors.active)}
+            aria-describedby="doctor-activation-hint"
             aria-checked={draft.active}
             aria-label="Published profile"
             className="flex min-h-11 w-full items-start justify-between gap-4 border-t border-[var(--border)] pt-5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
@@ -521,8 +574,19 @@ export function DoctorProfileDialog({
           >
             <span>
               <strong className="block text-sm">Publication status</strong>
-              <span className="mt-1 block text-xs leading-5 text-[var(--foreground)]">
-                When active, this profile is visible to patients.
+              <span
+                id="doctor-activation-hint"
+                className="mt-1 block text-xs leading-5 text-[var(--foreground)]"
+              >
+                {draft.activationPending && draft.active && !persistedDoctor?.active ? (
+                  "Saved as inactive. Activation is pending until all changes succeed."
+                ) : persistedDoctor?.active && !onChangePair ? (
+                  "Deactivation requires treatment editing access and available assignments."
+                ) : showValidation && validationErrors.active ? (
+                  <strong role="alert">{validationErrors.active}</strong>
+                ) : (
+                  "Assign an offer to activate this doctor. Patients see the profile when both are active and the clinic is public."
+                )}
               </span>
             </span>
             <span
@@ -861,8 +925,45 @@ export function DoctorProfileDialog({
               Add specialty
             </Button>
           </div>
+          {treatmentOptions ? (
+            <DoctorTreatmentAssignments
+              options={
+                initialDoctor && !persistedDoctor?.treatments
+                  ? { status: "temporarily-unavailable" }
+                  : treatmentOptions
+              }
+              assigned={persistedDoctor?.treatments ?? []}
+              hasPendingChanges={isDirty}
+              onUnlink={
+                onChangePair && persistedDoctor
+                  ? (assignmentId, offeringId, name) => {
+                      void pair.submit({
+                        change: { kind: "unlink", assignmentId, offeringId, doctorId: persistedDoctor.id },
+                        description: `Unlink ${name} from ${persistedDoctor.firstName} ${persistedDoctor.lastName}?`,
+                        onApplied: () => {
+                          finishDeparture()
+                          onPairApplied?.()
+                        },
+                        onCancel: cancelDeparture,
+                      })
+                    }
+                  : undefined
+              }
+              pending={draft.pendingTreatments}
+              onChange={(pendingTreatments) => updateDraft({ pendingTreatments })}
+              error={showValidation ? validationErrors.pendingTreatments : undefined}
+            />
+          ) : null}
         </section>
       </fieldset>
     </Modal>
+  )
+  return (
+    <>
+      {editor}
+      {pair.dialog ? (
+        <PairChangeReview {...pair.dialog} trigger={deactivating ? activationControl : pair.dialog.trigger} />
+      ) : null}
+    </>
   )
 }

@@ -26,7 +26,7 @@ import {
 } from "../model/clinic-profile-source-commands"
 
 export type ClinicProfileSourceEditorMode = "conflict" | "edit" | "review" | "view"
-export type ClinicProfileSourceDialog = "address" | "hours" | null
+export type ClinicProfileSourceDialog = "address" | "hours" | "visit" | null
 export type ClinicProfileSourceConfirmation = "discard" | "leave" | "reload" | null
 
 type UseClinicProfileSourceControllerOptions = Readonly<{
@@ -204,12 +204,22 @@ export function useClinicProfileSourceController({
     setMode("edit")
   }, [snapshot])
 
-  const updateDraft = useCallback((update: (current: ClinicProfileDraftInput) => ClinicProfileDraftInput) => {
-    setWorkingDraft((current) => (current ? update(current) : current))
-    setStatusMessage("")
-    setValidationErrors({})
-    setUnresolvedPublish(undefined)
-  }, [])
+  const updateDraft = useCallback(
+    (update: (current: ClinicProfileDraftInput) => ClinicProfileDraftInput) => {
+      if (operation !== "idle") return
+      setWorkingDraft((current) => (current ? update(current) : current))
+      setStatusMessage("")
+      setValidationErrors({})
+      setUnresolvedPublish(undefined)
+    },
+    [operation],
+  )
+  const openDialog = useCallback(
+    (value: ClinicProfileSourceDialog) => {
+      if (!value || operation === "idle") setDialog(value)
+    },
+    [operation],
+  )
 
   const changeName = useCallback(
     (name: string) => updateDraft((current) => ({ ...current, name })),
@@ -231,6 +241,11 @@ export function useClinicProfileSourceController({
   const saveOpeningHours = useCallback(
     (openingHours: ClinicProfileOpeningHours | undefined) =>
       updateDraft((current) => ({ ...current, openingHours })),
+    [updateDraft],
+  )
+  const saveVisitInformation = useCallback(
+    (visitInformation: ClinicProfileDraftInput["visitInformation"]) =>
+      updateDraft((current) => ({ ...current, visitInformation })),
     [updateDraft],
   )
 
@@ -765,8 +780,9 @@ export function useClinicProfileSourceController({
       saveAddress,
       saveDraft,
       saveOpeningHours,
+      saveVisitInformation,
       setConfirmation,
-      setDialog,
+      setDialog: openDialog,
       setMode,
       startEditing,
     },

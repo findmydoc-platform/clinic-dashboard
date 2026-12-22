@@ -2,6 +2,7 @@ import { act } from "@testing-library/react"
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test"
 import { createDoctorProfileDraft, saveDoctorProfileDraft } from "../../model/doctor-profile-editor"
+import { clinicTreatmentSnapshotFixture } from "../../testing/clinic-profile.fixtures"
 import {
   createDoctorProfileCommandsFixture,
   doctorDirectoryFixture,
@@ -102,6 +103,11 @@ const meta = {
   args: {
     initialDoctor: doctorDirectoryFixture.doctors[0],
     medicalSpecialties: doctorDirectoryFixture.medicalSpecialties,
+    treatmentOptions: {
+      status: "ready",
+      canAssign: true,
+      offerings: clinicTreatmentSnapshotFixture.offerings,
+    },
     onOpenChange: fn(),
     onSave: (draft, doctor) => saveDoctorProfileDraft(commands, draft, doctor),
     open: true,

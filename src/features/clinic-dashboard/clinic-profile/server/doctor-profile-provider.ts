@@ -1,5 +1,6 @@
 import "server-only"
 
+import type { PairRequest, PairResult } from "../model/doctor-treatment-contract"
 import type {
   DoctorDirectoryReadySnapshot,
   DoctorProfile,
@@ -8,12 +9,14 @@ import type {
   DoctorProfileUpdate,
   DoctorSpecialtyAssignment,
   DoctorSpecialtyInput,
+  DoctorTreatmentAssignment,
+  DoctorTreatmentInput,
 } from "../model/doctor-profile"
 
 export type DoctorProfileReadError = "forbidden" | "temporarily-unavailable" | "unauthorized"
 
 export type DoctorProfileChangeError =
-  DoctorProfileReadError | "conflict" | "invalid-data" | "invalid-input" | "not-found"
+  DoctorProfileReadError | "assignment-required" | "conflict" | "invalid-data" | "invalid-input" | "not-found"
 
 export type DoctorProfileProviderResult<TValue, TError extends string> =
   | Readonly<{
@@ -33,6 +36,13 @@ export type DoctorProfileImageUpload = Readonly<{
 }>
 
 export type DoctorProfileProvider = Readonly<{
+  changePair: (
+    input: PairRequest,
+  ) => Promise<DoctorProfileProviderResult<PairResult, DoctorProfileChangeError>>
+  assignTreatments: (
+    doctorId: string,
+    assignments: readonly DoctorTreatmentInput[],
+  ) => Promise<DoctorProfileProviderResult<readonly DoctorTreatmentAssignment[], DoctorProfileChangeError>>
   loadImage: (
     doctorId: string,
   ) => Promise<
@@ -45,9 +55,9 @@ export type DoctorProfileProvider = Readonly<{
     doctorId: string,
     input: DoctorSpecialtyInput,
   ) => Promise<DoctorProfileProviderResult<DoctorSpecialtyAssignment, DoctorProfileChangeError>>
-  loadDirectory: () => Promise<
-    DoctorProfileProviderResult<DoctorDirectoryReadySnapshot, DoctorProfileReadError>
-  >
+  loadDirectory: (options?: {
+    includeTreatments: boolean
+  }) => Promise<DoctorProfileProviderResult<DoctorDirectoryReadySnapshot, DoctorProfileReadError>>
   replaceImage: (
     doctorId: string,
     input: DoctorProfileImageUpload,
