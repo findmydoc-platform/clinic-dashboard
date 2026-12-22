@@ -411,7 +411,6 @@ export function DoctorProfileDialog({
       if (!mounted.current) return
     } catch {
       if (!mounted.current) return
-      cancelDeparture()
       setStatusMessage("The doctor could not be saved. Check your connection and try again.")
       setSaveState("idle")
       return
@@ -433,7 +432,6 @@ export function DoctorProfileDialog({
       finishDeparture()
       return
     }
-    cancelDeparture()
     setStatusMessage(saveFailureMessage(result, medicalSpecialties))
   }
 
