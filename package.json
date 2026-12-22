@@ -16,7 +16,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
-    "typecheck": "node ./node_modules/typescript/lib/tsc.js --noEmit",
+    "typecheck": "node ./node_modules/typescript/lib/tsc.js --noEmit && node ./node_modules/typescript/lib/tsc.js --project tsconfig.indexed-access.json",
     "check": "pnpm lint && pnpm typecheck && pnpm governance:check && pnpm review:verify && pnpm deadcode:check",
     "test": "vitest run --project 'unit*'",
     "test:unit": "vitest run --project 'unit*'",
