@@ -1125,7 +1125,14 @@ export const PatientMessageMobileHistory: Story = {
 }
 export const PatientMessageDarkNewestTime: Story = {
   args: messageGroupArgs,
-  play: PatientMessageNewestTime.play,
+  play: async ({ canvasElement }) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText("2 new messages")).toBeVisible()
+    await expect(canvas.getByText("9:09 AM")).toBeVisible()
+    await expect(canvas.queryByText("9:05 AM")).not.toBeInTheDocument()
+    await expect(canvas.getByRole("button", { name: "Notifications, 1 unread notification" })).toBeVisible()
+  },
   globals: { theme: "dark", viewport: { value: "mobile320Short" } },
 }
 
@@ -2040,6 +2047,14 @@ export const PersonalClinicAttributionMobile: Story = {
   globals: { viewport: { value: "mobile390Tall" } },
 }
 export const PersonalClinicAttributionDark: Story = {
-  ...PersonalClinicAttributionMobile,
-  globals: { ...PersonalClinicAttributionMobile.globals, theme: "dark" },
+  render: PersonalClinicAttribution.render,
+  args: PersonalClinicAttribution.args,
+  play: async ({ canvasElement }) => {
+    await expect(document.documentElement).toHaveClass("dark")
+    const dialog = within(await within(canvasElement).findByRole("dialog", { name: "Notifications" }))
+    await expect(await dialog.findByText("Current Clinic One")).toBeVisible()
+    await expect(await dialog.findByText("Current Clinic Two")).toBeVisible()
+    await expect(dialog.getByRole("button", { name: "Mark 2 shown as read" })).toBeEnabled()
+  },
+  globals: { viewport: { value: "mobile390Tall" }, theme: "dark" },
 }

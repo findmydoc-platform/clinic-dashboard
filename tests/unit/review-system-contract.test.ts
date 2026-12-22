@@ -45,11 +45,19 @@ describe("review system verification", () => {
   })
 
   it.each([
-    ["another_role", "read-only"],
-    ["logic_reviewer", "workspace-write"],
-  ])("rejects incompatible reviewer settings: %s / %s", (name, sandboxMode) => {
+    {
+      name: "another_role",
+      sandboxMode: "read-only",
+      error: "logic-reviewer must declare its role name logic_reviewer",
+    },
+    {
+      name: "logic_reviewer",
+      sandboxMode: "workspace-write",
+      error: "logic_reviewer must use read-only sandbox mode",
+    },
+  ])("rejects incompatible reviewer settings: $name / $sandboxMode", ({ name, sandboxMode, error }) => {
     write(".codex/agents/logic-reviewer.toml", `name = "${name}"\nsandbox_mode = "${sandboxMode}"\n`)
 
-    expect(verifyReviewSystem(fixtureRoot)).not.toEqual([])
+    expect(verifyReviewSystem(fixtureRoot)).toEqual([error])
   })
 })

@@ -99,6 +99,26 @@ export const AppealNavigationPreservesDraft: Story = {
   },
 }
 
+const checkExactOpening: NonNullable<Story["play"]> = async ({ args, canvasElement }) => {
+  const canvas = within(canvasElement)
+  const detail = await canvas.findByRole("region", { name: "Selected review" })
+  expect(
+    await within(detail).findByText("Exact off-list review for the selected notification."),
+  ).toBeVisible()
+  await waitFor(() =>
+    expect(args.onOpeningResult).toHaveBeenCalledWith({
+      requestId: "opening-review-1",
+      reviewId: "off-list-review",
+      status: "displayed",
+    }),
+  )
+  expect(within(detail).getByRole("heading", { name: "Review details" })).toHaveFocus()
+  expect(canvas.getByText("Outstanding implant process and excellent communication.")).toBeVisible()
+  const treatment = canvas.queryByRole("combobox", { name: "Treatment" })
+  if (treatment) expect(treatment).toHaveValue("all")
+  else expect(canvas.getByRole("button", { name: "Show filters" })).toBeVisible()
+}
+
 export const ExactOffListOpening: Story = {
   args: {
     commands: {
@@ -121,25 +141,7 @@ export const ExactOffListOpening: Story = {
     openingRequest: { requestId: "opening-review-1", reviewId: "off-list-review" },
     onOpeningResult: fn(),
   },
-  play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement)
-    const detail = await canvas.findByRole("region", { name: "Selected review" })
-    expect(
-      await within(detail).findByText("Exact off-list review for the selected notification."),
-    ).toBeVisible()
-    await waitFor(() =>
-      expect(args.onOpeningResult).toHaveBeenCalledWith({
-        requestId: "opening-review-1",
-        reviewId: "off-list-review",
-        status: "displayed",
-      }),
-    )
-    expect(within(detail).getByRole("heading", { name: "Review details" })).toHaveFocus()
-    expect(canvas.getByText("Outstanding implant process and excellent communication.")).toBeVisible()
-    const treatment = canvas.queryByRole("combobox", { name: "Treatment" })
-    if (treatment) expect(treatment).toHaveValue("all")
-    else expect(canvas.getByRole("button", { name: "Show filters" })).toBeVisible()
-  },
+  play: checkExactOpening,
 }
 
 const exactReview = {
@@ -413,12 +415,15 @@ export const ExactReadAccessLossClearsRetainedReviews: Story = {
 export const ExactOffListOpeningMobile: Story = {
   args: ExactOffListOpening.args,
   globals: { viewport: { value: "mobile390Tall" } },
-  play: ExactOffListOpening.play,
+  play: checkExactOpening,
 }
 export const ExactOffListOpeningMobileDark: Story = {
   args: ExactOffListOpening.args,
   globals: { viewport: { value: "mobile390Tall" }, theme: "dark" },
-  play: ExactOffListOpening.play,
+  play: async (context) => {
+    await checkExactOpening(context)
+    await expect(context.canvasElement.ownerDocument.documentElement).toHaveClass("dark")
+  },
 }
 
 function CachedReviewOpeningStory(props: ComponentProps<typeof Reviews>) {

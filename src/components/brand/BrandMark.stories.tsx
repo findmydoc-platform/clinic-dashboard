@@ -21,6 +21,9 @@ export const Default: Story = {
 export const Dark: Story = {
   globals: { theme: "dark" },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("img", { name: "findmydoc" })).toBeInTheDocument()
+    const logo = within(canvasElement).getByRole("img", { name: "findmydoc" })
+    await expect(logo).toBeVisible()
+    const darkLogo = logo.querySelector('img[src*="findmydoc-logo-white"]')
+    await expect(darkLogo).toBeVisible()
   },
 }

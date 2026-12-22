@@ -275,42 +275,14 @@ describe("architecture policy checker process fixtures", () => {
     expect(result.stdout).toContain("architecture governance: 0 findings")
   })
 
-  it("rejects globalThis.window property access from a pure feature model", () => {
+  it("rejects browser globals from pure feature models", () => {
     const fixtureRoot = createFixture({
       "src/features/clinic-dashboard/messages/model/browser-width.ts": `
         export const browserWidth = globalThis.window.innerWidth
       `,
-    })
-
-    const result = runChecker(fixtureRoot)
-    const output = combinedOutput(result)
-
-    expect(result.status).toBe(1)
-    expect(output).toContain(
-      "ERROR model-browser-global src/features/clinic-dashboard/messages/model/browser-width.ts :: Pure model code must not reference window.",
-    )
-    expect(output.match(/ERROR model-browser-global/gu)).toHaveLength(1)
-  })
-
-  it('rejects globalThis["localStorage"] element access from a pure feature model', () => {
-    const fixtureRoot = createFixture({
       "src/features/clinic-dashboard/messages/model/stored-filter.ts": `
         export const storedFilter = globalThis["localStorage"].getItem("messages-filter")
       `,
-    })
-
-    const result = runChecker(fixtureRoot)
-    const output = combinedOutput(result)
-
-    expect(result.status).toBe(1)
-    expect(output).toContain(
-      "ERROR model-browser-global src/features/clinic-dashboard/messages/model/stored-filter.ts :: Pure model code must not reference localStorage.",
-    )
-    expect(output.match(/ERROR model-browser-global/gu)).toHaveLength(1)
-  })
-
-  it("rejects direct and globalThis Web Crypto access from pure feature models", () => {
-    const fixtureRoot = createFixture({
       "src/features/clinic-dashboard/clinic-profile/model/direct-entity-id.ts": `
         export const entityId = crypto.randomUUID()
       `,
@@ -323,13 +295,18 @@ describe("architecture policy checker process fixtures", () => {
     const output = combinedOutput(result)
 
     expect(result.status).toBe(1)
-    expect(output).toContain(
-      "ERROR model-browser-global src/features/clinic-dashboard/clinic-profile/model/direct-entity-id.ts :: Pure model code must not reference crypto.",
-    )
-    expect(output).toContain(
-      "ERROR model-browser-global src/features/clinic-dashboard/clinic-profile/model/global-entity-id.ts :: Pure model code must not reference crypto.",
-    )
-    expect(output.match(/ERROR model-browser-global/gu)).toHaveLength(2)
+    const diagnostics = output
+      .split("\n")
+      .filter((line) => line.startsWith("ERROR "))
+      .map((line) => line.split(" :: ", 1)[0])
+      .sort()
+
+    expect(diagnostics).toEqual([
+      "ERROR model-browser-global src/features/clinic-dashboard/clinic-profile/model/direct-entity-id.ts",
+      "ERROR model-browser-global src/features/clinic-dashboard/clinic-profile/model/global-entity-id.ts",
+      "ERROR model-browser-global src/features/clinic-dashboard/messages/model/browser-width.ts",
+      "ERROR model-browser-global src/features/clinic-dashboard/messages/model/stored-filter.ts",
+    ])
   })
 
   it("accepts Web Crypto in the runtime prototype command adapter", () => {
@@ -1621,7 +1598,7 @@ describe("architecture policy checker process fixtures", () => {
     expect(output.match(/ERROR clinic-dashboard-server-boundary/gu)).toHaveLength(3)
   })
 
-  it("allows native inquiry BFF routes to use the private server entry", () => {
+  it("allows the exact dashboard BFF routes and contract tests to use the private server entry", () => {
     const fixtureRoot = createFixture({
       "src/app/api/dashboard/clinics/[clinicId]/inquiries/appeal/route.ts": `
         import { handleInquiryAppealSubmit } from "@/features/clinic-dashboard/server"
@@ -1647,22 +1624,6 @@ describe("architecture policy checker process fixtures", () => {
           return handleInquiryAttachmentDraftUpload(request)
         }
       `,
-      "src/features/clinic-dashboard/server.ts": `
-        import "server-only"
-        export function handleInquiryQueueLoad() { return new Response() }
-        export function handleInquiryAttachmentDraftFinalize() { return new Response() }
-        export function handleInquiryAttachmentDraftUpload() { return new Response() }
-        export function handleInquiryAppealSubmit() { return new Response() }
-      `,
-    })
-
-    const result = runChecker(fixtureRoot)
-
-    expect(result.status, combinedOutput(result)).toBe(0)
-  })
-
-  it("allows exact doctor BFF routes to use the private server entry", () => {
-    const fixtureRoot = createFixture({
       "src/app/api/dashboard/clinics/[clinicId]/doctors/[doctorId]/image/route.ts": `
         import { handleDoctorImageReplace } from "@/features/clinic-dashboard/server"
         export function POST(request: Request) {
@@ -1693,23 +1654,6 @@ describe("architecture policy checker process fixtures", () => {
           return handleDoctorCreate(request)
         }
       `,
-      "src/features/clinic-dashboard/server.ts": `
-        import "server-only"
-        export function handleDoctorCreate() { return new Response() }
-        export function handleDoctorImageReplace() { return new Response() }
-        export function handleDoctorSpecialtyCreate() { return new Response() }
-        export function handleDoctorSpecialtyUpdate() { return new Response() }
-        export function handleDoctorUpdate() { return new Response() }
-      `,
-    })
-
-    const result = runChecker(fixtureRoot)
-
-    expect(result.status, combinedOutput(result)).toBe(0)
-  })
-
-  it("allows exact clinic profile BFF routes and their contract test to use the private server entry", () => {
-    const fixtureRoot = createFixture({
       "src/app/api/dashboard/profile/draft/discard/route.ts": `
         import { handleClinicProfileDraftDiscard } from "../../../../../../features/clinic-dashboard/server"
         export function POST(request: Request) {
@@ -1740,14 +1684,6 @@ describe("architecture policy checker process fixtures", () => {
           return handleClinicProfileLoad(request)
         }
       `,
-      "src/features/clinic-dashboard/server.ts": `
-        import "server-only"
-        export function handleClinicProfileDraftCreate() { return new Response() }
-        export function handleClinicProfileDraftDiscard() { return new Response() }
-        export function handleClinicProfileDraftSave() { return new Response() }
-        export function handleClinicProfileLoad() { return new Response() }
-        export function handleClinicProfilePublish() { return new Response() }
-      `,
       "tests/integration/clinic-profile-routes.test.ts": `
         import {
           handleClinicProfileDraftCreate,
@@ -1760,39 +1696,32 @@ describe("architecture policy checker process fixtures", () => {
           handleClinicProfileLoad,
         ]
       `,
-    })
-
-    const result = runChecker(fixtureRoot)
-
-    expect(result.status, combinedOutput(result)).toBe(0)
-  })
-
-  it("allows the exact inquiry queue loading contract test to use the private server entry", () => {
-    const fixtureRoot = createFixture({
-      "src/features/clinic-dashboard/server.ts": `
-        import "server-only"
-        export function loadClinicDashboardWorkspaceInput() { return { inquiryQueue: [] } }
-      `,
       "tests/integration/patient-inquiry-queue-loading.test.ts": `
         import { loadClinicDashboardWorkspaceInput } from "../../src/features/clinic-dashboard/server"
         export const source = loadClinicDashboardWorkspaceInput
       `,
-    })
-
-    const result = runChecker(fixtureRoot)
-
-    expect(result.status, combinedOutput(result)).toBe(0)
-  })
-
-  it("allows the exact controlled treatment lifecycle test to use the private server entry", () => {
-    const fixtureRoot = createFixture({
-      "src/features/clinic-dashboard/server.ts": `
-        import "server-only"
-        export function handleClinicTreatmentsLoad() { return new Response() }
-      `,
       "tests/unit/clinic-treatment-controlled-lifecycle.test.ts": `
         import { handleClinicTreatmentsLoad } from "../../src/features/clinic-dashboard/server"
         export const handler = handleClinicTreatmentsLoad
+      `,
+      "src/features/clinic-dashboard/server.ts": `
+        import "server-only"
+        export function handleInquiryQueueLoad() { return new Response() }
+        export function handleInquiryAttachmentDraftFinalize() { return new Response() }
+        export function handleInquiryAttachmentDraftUpload() { return new Response() }
+        export function handleInquiryAppealSubmit() { return new Response() }
+        export function handleDoctorCreate() { return new Response() }
+        export function handleDoctorImageReplace() { return new Response() }
+        export function handleDoctorSpecialtyCreate() { return new Response() }
+        export function handleDoctorSpecialtyUpdate() { return new Response() }
+        export function handleDoctorUpdate() { return new Response() }
+        export function handleClinicProfileDraftCreate() { return new Response() }
+        export function handleClinicProfileDraftDiscard() { return new Response() }
+        export function handleClinicProfileDraftSave() { return new Response() }
+        export function handleClinicProfileLoad() { return new Response() }
+        export function handleClinicProfilePublish() { return new Response() }
+        export function loadClinicDashboardWorkspaceInput() { return { inquiryQueue: [] } }
+        export function handleClinicTreatmentsLoad() { return new Response() }
       `,
     })
 

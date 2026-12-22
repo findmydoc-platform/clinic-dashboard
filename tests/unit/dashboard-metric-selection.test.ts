@@ -51,7 +51,7 @@ describe("dashboard metric selection", () => {
         expect(selection.description).toContain(definition.valueLabels.plural)
         expect(selection.description).toContain(`selected ${period}`)
         expect(selection.description).toContain("not live analytics")
-        expect(selection.points).toBe(reporting.chart.series[metricId])
+        expect(selection.points).toEqual(reporting.chart.series[metricId])
         expect(selection.summary.filter(({ isSelected }) => isSelected)).toEqual([
           expect.objectContaining({ id: metricId, label: definition.label }),
         ])

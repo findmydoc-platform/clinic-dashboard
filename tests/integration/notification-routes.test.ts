@@ -69,31 +69,6 @@ describe("notification BFF contract", () => {
     vi.unstubAllGlobals()
   })
 
-  it("renders the authoritative new-inquiry case through the authenticated private BFF", async () => {
-    const fixture = cases[0]!.response
-    const fetcher = vi.fn<typeof fetch>(async () => upstream(fixture))
-    vi.stubGlobal("fetch", fetcher)
-    const response = await handleNotificationsLoad(
-      new NextRequest("http://localhost:3000/api/notifications?mode=page&view=unread"),
-    )
-    expect(response.status).toBe(200)
-    await expect(response.json()).resolves.toEqual(fixture)
-    expect(response.headers.get("cache-control")).toBe("private, no-store")
-    expect(response.headers.get("vary")).toBe("Cookie")
-    expect(response.headers.get("x-session-applied")).toBe("true")
-    expect(String(fetcher.mock.calls[0]?.[0])).toBe(
-      "https://preview.findmydoc.eu/api/clinic-dashboard/notifications?mode=page&view=unread",
-    )
-    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
-      cache: "no-store",
-      redirect: "error",
-      headers: {
-        Authorization: "Bearer verified-session-token",
-        "X-Findmydoc-Clinic-Notifications-Contract": "clinic-notifications-v1",
-      },
-    })
-  })
-
   it("returns a handled read failure even when the technical diagnostic sink fails", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => {
       throw new Error("Synthetic private upstream failure")
@@ -255,6 +230,8 @@ describe("notification BFF contract", () => {
       expect(
         (await handleNotificationsMarkRead(markingRequest(JSON.stringify({ notificationIds })))).status,
       ).toBe(200)
+      expect(fetcher).toHaveBeenCalledOnce()
+      expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ notificationIds })
     },
   )
   it.each(["not_committed", "unknown"])(
@@ -329,10 +306,8 @@ describe("notification BFF contract", () => {
   })
 
   it.each(cases)("accepts the independent Website-owned $name example", async ({ response: fixture }) => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () => upstream(fixture)),
-    )
+    const fetcher = vi.fn<typeof fetch>(async () => upstream(fixture))
+    vi.stubGlobal("fetch", fetcher)
     const query =
       fixture.mode === "summary"
         ? "mode=summary"
@@ -342,6 +317,20 @@ describe("notification BFF contract", () => {
     )
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual(fixture)
+    expect(response.headers.get("cache-control")).toBe("private, no-store")
+    expect(response.headers.get("vary")).toBe("Cookie")
+    expect(response.headers.get("x-session-applied")).toBe("true")
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe(
+      `https://preview.findmydoc.eu/api/clinic-dashboard/notifications?${query}`,
+    )
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
+      cache: "no-store",
+      redirect: "error",
+      headers: {
+        Authorization: "Bearer verified-session-token",
+        "X-Findmydoc-Clinic-Notifications-Contract": "clinic-notifications-v1",
+      },
+    })
   })
 
   it.each([
