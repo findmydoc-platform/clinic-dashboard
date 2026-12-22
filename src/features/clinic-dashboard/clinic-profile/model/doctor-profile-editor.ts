@@ -242,7 +242,8 @@ export async function saveDoctorProfileDraft(
 
   if (!draft.doctorId) {
     try {
-      doctor = await commands.createDoctor(fields)
+      const created = await commands.createDoctor(fields)
+      doctor = { ...created, treatments: created.treatments ?? [] }
     } catch (error) {
       if (error instanceof DoctorProfileCommandError && error.outcome === "rejected") {
         return {
