@@ -1,61 +1,36 @@
 # findmydoc Clinic Dashboard
 
-## Project Profile
+Read `.codex/project-profile.toml` before implementation. Bootstrap decisions are settled. Use Next.js, React, TypeScript, Node 24, pnpm 10, Tailwind 4, shadcn/ui, Storybook, Vitest and Playwright.
 
-Read `.codex/project-profile.toml` before implementation work. Bootstrap decisions are complete.
+## Access and delivery
 
-Supabase issues the sessions the Dashboard uses server-side. Payload maps the authenticated account to a clinic staff record and decides which clinics that person can access. Do not add direct database access or service-role credentials to this application.
+- The server uses Supabase-issued sessions. Payload maps authenticated accounts to clinic staff records and determines which clinics each person can access. Never add direct database access or service-role credentials.
+- Route clinic business reads and changes through authorized domain-specific BFF providers. Normal mode selects Payload providers server-side. Some UI still uses demo data. Check [capability status](docs/authentication-and-bff.md#runtime-status-and-scope) before claiming a domain is live in an environment.
+- Allow unauthenticated access only to routes in `src/lib/security/public-routes.ts`. Update registry, profile and contract tests together.
+- Keep Vercel tokens, real auth secrets, clinic data and private endpoints out of repo content and logs. Store configurable passwords in environment variables.
+- Production delivery is active. UI architecture work requires explicit approval for deployment config changes. Follow [Delivery](README.md#delivery) for deployments and required GitHub checks.
 
-In normal mode, the server selects domain-specific Payload providers. Some presentation content remains demo data. See the [capability status](docs/authentication-and-bff.md#runtime-status-and-scope) before describing a domain as live in an environment.
+## Implementation
 
-## Fixed Standards
-
-- Use Next.js, React, TypeScript, Node 24, pnpm 10, Tailwind 4, shadcn/ui, Storybook, Vitest, and Playwright.
-- Keep the unauthenticated surface limited to the routes registered in `src/lib/security/public-routes.ts`; update the registry, project profile, and contract tests together.
-- Use the canonical company logo assets from `public/brand` through `BrandMark`.
-- Keep clinic business reads and changes behind the authorized domain-specific BFF providers. Production delivery is active; do not change deployment configuration during UI architecture work unless explicitly approved.
-- Write code, repository documentation, and user-facing UI copy in English.
-- Keep first-party source code free of comments. Put explanations in the owning documentation and configure tooling directives outside source files. ESLint enforces this policy for first-party JavaScript, TypeScript, and JSX.
-- Before handoff, follow `README.md#validation`. The pre-commit hook formats staged files; do not run `pnpm format` manually.
-- Follow [Delivery](README.md#delivery) for deployment and required GitHub checks.
-- Never place Vercel tokens, real auth secrets, clinic data, or private endpoints in repository content or logs. Configurable passwords belong in environment variables.
-- Follow `docs/engineering/frontend-architecture.md` for frontend ownership, terminology, imports, props, Storybook, and test boundaries.
-
-## Documentation scope
-
+- Use `BrandMark` with canonical `public/brand` assets. Follow `docs/engineering/frontend-architecture.md` for frontend ownership, terminology, imports, props, Storybook and test boundaries.
+- Write code, docs and UI copy in English. Keep first-party source comment-free. Put explanations in the owning docs and tooling directives outside source files. ESLint enforces this for JS, TS and JSX.
 - Document supported behavior and durable technical decisions in the repository. Keep task plans, investigation reports, execution chronology and cleanup evidence in the relevant issue or pull request; commit such documentation only when the user explicitly requests an exception.
 - This rule does not remove Git history, product audit data, reusable tooling or durable regression tests.
-
-## Workflow validation
-
-- Validate GitHub Actions workflows with the existing workflow linters and normal workflow execution.
-- Do not add or retain separate tests for workflow YAML, including structural assertions or extracted embedded steps.
-- Validate small CI and deployment helper scripts through the workflows that invoke them, rather than separate unit, integration, or contract tests. Keep application and standalone release-engine tests focused on their own behavior.
+- For straightforward edits to a known file, read it directly. For unfamiliar call chains, indirect consumers or cross-app flows, start with focused `codegraph_explore` when available. Verify key links in source and fill gaps with targeted `rg`.
 
 ## Engineering Method Anchors
 
-- Semantic Anchors: Use [https://llm-coding.github.io/Semantic-Anchors/llms.txt](https://llm-coding.github.io/Semantic-Anchors/llms.txt) to identify established methods; name them without redefining them locally.
-- Use ADR according to Nygard.
-- Use Freeman and Pryce's Outside-In TDD.
-- Use Kent Beck's Test Desiderata.
-- Use Parnas's Information-Hiding Criterion.
-- Use Robert C. Martin's Dependency Rule.
-- Use Luke Wroblewski's Mobile First.
-- Use Ethan Marcotte's Responsive Web Design.
-- Use WCAG 2.2 AA.
-- Use the WAI-ARIA Modal Dialog Pattern.
-- Apply Outside-In TDD only to changes in observable behavior and bug fixes; do not apply it to documentation-only, configuration-only, or exploratory work.
-- Repository-specific rules in this instruction hierarchy remain authoritative.
+Use [Semantic Anchors](https://llm-coding.github.io/Semantic-Anchors/llms.txt) to identify established methods. Name them without redefining them. Apply each only to its concern. Repository rules take precedence.
+
+- Use Nygard's ADR, Kent Beck's Test Desiderata, Parnas's Information-Hiding Criterion and Robert C. Martin's Dependency Rule.
+- Use Freeman and Pryce's Outside-In TDD only for observable behavior changes and bug fixes. Exclude docs-only, config-only and exploratory work.
+- Use Luke Wroblewski's Mobile First, Ethan Marcotte's Responsive Web Design, WCAG 2.2 AA and the WAI-ARIA Modal Dialog Pattern.
 
 ## Platform Architecture
 
-For Dashboard architecture questions and changes, start with the [Dashboard architecture](ARCHITECTURE.md) and follow its links to the owning sources. For cross-application work, read the relevant [shared arc42 chapter](https://github.com/findmydoc-platform/platform-architecture#read-the-architecture) first. The Dashboard owns its session, BFF, and frontend.
+For cross-app work, first read the relevant [shared arc42 chapter](https://github.com/findmydoc-platform/platform-architecture#read-the-architecture). For Dashboard architecture questions or changes, start with [Dashboard architecture](ARCHITECTURE.md) and follow links to owning sources. The Dashboard owns its session, BFF and frontend.
 
-If a change may affect another repository or a shared architecture claim, follow the [platform maintenance guide](https://github.com/findmydoc-platform/platform-architecture/blob/main/MAINTENANCE.md) for companion updates and evidence. Refactors that preserve shared relationships stay local. If you cannot access the shared repository, use the local entry and report which shared sources you could not verify.
-
-## Code exploration
-
-When CodeGraph is available, start with a focused `codegraph_explore` query for unfamiliar call chains, indirect consumers, or flows across Website and Clinic Dashboard. Verify decisive links in source and use targeted `rg` searches for gaps. For straightforward edits confined to a known file, read it directly.
+For possible cross-repo or shared architecture impact, follow [platform maintenance](https://github.com/findmydoc-platform/platform-architecture/blob/main/MAINTENANCE.md) for companion updates and evidence. Keep refactors preserving shared relationships local. If shared sources are inaccessible, use local docs and report which sources remain unverified.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
@@ -67,12 +42,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Codex Reviewers
+## Validation and review
 
-- Before handoff, use the `$review-gate` skill after local validation. It is the authoritative source for reviewer routing, the Dependabot patch exception, approval, execution, finding handling, severity gates, and retained artifacts; never run AI reviewers without explicit user approval.
-- CI validates deterministic reviewer contracts only. It must not start AI reviewers.
+- Follow `README.md#validation` before handoff. Pre-commit formats staged files. Never run `pnpm format` manually.
+- Validate GitHub Actions workflows with the existing workflow linters and normal workflow execution.
+- Do not add or retain separate tests for workflow YAML, including structural assertions or extracted embedded steps.
+- Validate small CI and deployment helper scripts through the workflows that invoke them, rather than separate unit, integration, or contract tests. Keep application and standalone release-engine tests focused on their own behavior.
+- After local validation and before handoff, use `$review-gate` for reviewer routing, the Dependabot patch exception, approval, execution, findings, severity gates and retained artifacts. Never run AI reviewers without explicit user approval. CI validates only deterministic reviewer contracts and must never start AI reviewers.
 
-## Pull Request Metadata Rules
+## Pull requests
 
-- Use `.github/PULL_REQUEST_TEMPLATE.md` as the authoritative PR-body contract and keep every section complete. Use a conventional title accepted by `.github/workflows/pr-gates.yml`; keep its summary imperative and <= 72 characters.
-- Build PR descriptions in a temporary Markdown file or heredoc, pass them with `gh pr create --body-file` or `gh pr edit --body-file`, never inline multiline bodies through shell quoting, and verify the rendered body with `gh pr view --json body`.
+- Complete every section of the authoritative `.github/PULL_REQUEST_TEMPLATE.md`. Use a conventional title accepted by `.github/workflows/pr-gates.yml` with an imperative summary of at most 72 characters.
+- Write the PR body in a temporary Markdown file or heredoc. Never quote multiline bodies inline. Use `gh pr create --body-file` or `gh pr edit --body-file` and verify with `gh pr view --json body`.
