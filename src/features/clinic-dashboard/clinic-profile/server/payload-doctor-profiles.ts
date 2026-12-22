@@ -70,7 +70,7 @@ const rawDoctorMediaSchema = z.object({
   id: relationshipIdSchema,
   url: z.string().nullish(),
 })
-const doctorListSchema = z.object({ docs: z.array(rawDoctorSchema) })
+const doctorListSchema = z.object({ docs: z.array(rawDoctorSchema), hasNextPage: z.boolean().optional() })
 const specialtyListSchema = z.object({ docs: z.array(rawMedicalSpecialtySchema) })
 const doctorSpecialtyListSchema = z.object({ docs: z.array(rawDoctorSpecialtySchema) })
 const doctorResponseSchema = z.union([z.object({ doc: rawDoctorSchema }), rawDoctorSchema])
@@ -385,6 +385,28 @@ export function createPayloadDoctorProfileProvider(
     return { ok: true, value: byDoctor } as const
   }
 
+  async function loadDirectoryPages() {
+    const endpoint = scopedDoctorsEndpoint(clinicId)
+    endpoint.searchParams.set("pagination", "true")
+    const docs: z.infer<typeof doctorListSchema>["docs"] = []
+    const known = new Set<string>()
+    for (let page = 1; ; page++) {
+      endpoint.searchParams.set("page", String(page))
+      const response = await requestPayloadJson(endpoint, readInit(accessToken), fetcher)
+      if (!response.ok) return response
+      const result = doctorListSchema.safeParse(response.value)
+      if (!result.success || (result.data.hasNextPage && !result.data.docs.length))
+        return { ok: false, status: 503 } as const
+      for (const doctor of result.data.docs) {
+        if (known.has(doctor.id) || relationshipId(doctor.clinic) !== clinicId)
+          return { ok: false, status: 503 } as const
+        known.add(doctor.id)
+        docs.push(doctor)
+      }
+      if (!result.data.hasNextPage) return { ok: true, value: docs } as const
+    }
+  }
+
   async function loadMissingTeamMembers(
     directory: z.infer<typeof doctorListSchema>["docs"],
     assignedIds: Iterable<string>,
@@ -696,7 +718,7 @@ export function createPayloadDoctorProfileProvider(
     async loadDirectory(options) {
       try {
         const [doctorResponse, catalog, treatments] = await Promise.all([
-          requestPayloadJson(scopedDoctorsEndpoint(clinicId), readInit(accessToken), fetcher),
+          loadDirectoryPages(),
           loadCatalog(),
           options?.includeTreatments ? treatmentSnapshot(readInit(accessToken)) : undefined,
         ])
@@ -705,13 +727,11 @@ export function createPayloadDoctorProfileProvider(
         }
         if (!catalog.ok) return { error: readErrorForStatus(catalog.status), ok: false }
 
-        const doctorsParsed = doctorListSchema.safeParse(doctorResponse.value)
-        if (!doctorsParsed.success) return { error: "temporarily-unavailable", ok: false }
         const extra = treatments?.ok
-          ? await loadMissingTeamMembers(doctorsParsed.data.docs, treatments.value.keys())
+          ? await loadMissingTeamMembers(doctorResponse.value, treatments.value.keys())
           : undefined
         const links = extra && treatments?.ok ? treatments.value : undefined
-        const directory = [...doctorsParsed.data.docs, ...(extra ?? [])]
+        const directory = [...doctorResponse.value, ...(extra ?? [])]
         const doctorIds = directory.map(({ id }) => id)
         const assignmentsByDoctorId = new Map<string, DoctorSpecialtyAssignment[]>()
         for (let start = 0; start < doctorIds.length; start += doctorPageSize) {
