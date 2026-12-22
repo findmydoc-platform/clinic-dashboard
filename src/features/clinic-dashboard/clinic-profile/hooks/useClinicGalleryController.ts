@@ -356,13 +356,15 @@ export function useClinicGalleryController({
     const index = current.findIndex((item) => item.id === id)
     const item = current[index]
     if (!item) return
+    const previous = current[index - 1]
+    const next = current[index + 1]
     const nextRemoved = [
       ...removedRef.current,
       {
         index,
         item,
-        ...(current[index - 1] ? { previousId: current[index - 1].id } : {}),
-        ...(current[index + 1] ? { nextId: current[index + 1].id } : {}),
+        ...(previous ? { previousId: previous.id } : {}),
+        ...(next ? { nextId: next.id } : {}),
       },
     ]
     const nextItems = current.filter((candidate) => candidate.id !== id)
