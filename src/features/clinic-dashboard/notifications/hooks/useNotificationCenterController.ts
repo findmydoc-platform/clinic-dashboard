@@ -17,7 +17,8 @@ import {
 
 const transientErrors = ["SERVICE_UNAVAILABLE", "SERVICE_TIMEOUT", "RATE_LIMITED"] as const
 const accessErrors = ["UNAUTHENTICATED", "CLINIC_ACCESS_DENIED", "CONTENT_ACCESS_DENIED"] as const
-const retryDelays = [5_000, 10_000, 20_000, 30_000] as const
+const retryDelays = [5_000, 10_000, 20_000] as const
+const maximumRetryDelay = 30_000
 const isTransient = (error: string) => transientErrors.some((value) => value === error)
 const isAccessLoss = (error: string) => accessErrors.some((value) => value === error)
 
@@ -357,7 +358,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
               setFeed({ view: activeView, state: unavailable })
             setCountState((current) => (current.status === "ready" ? current : unavailable))
             if (isTransient(error)) {
-              const delay = retryDelays[Math.min(failures, retryDelays.length - 1)]
+              const delay = retryDelays[failures] ?? maximumRetryDelay
               failures += 1
               const throttledUntil = notificationRetryAt(result.retryAfter, Date.now()) ?? 0
               const next = Math.max(Date.now() + delay, throttledUntil)
