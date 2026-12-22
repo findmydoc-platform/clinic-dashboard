@@ -8,6 +8,7 @@ import { AlertDialog } from "@/components/ui/alert-dialog"
 import { AddressDialog } from "./components/molecules/AddressDialog"
 import { ClinicGalleryManagerDialog } from "./components/organisms/ClinicGalleryManagerDialog"
 import { OpeningHoursDialog } from "./components/molecules/OpeningHoursDialog"
+import { VisitInformationDialog } from "./components/molecules/VisitInformationDialog"
 import {
   ClinicProfileScreen,
   type ClinicProfileScreenActions,
@@ -25,7 +26,7 @@ import type { ClinicProfileSnapshot } from "./model/clinic-profile-source"
 import type { ClinicProfileSourceCommands } from "./model/clinic-profile-source-commands"
 import type { ClinicTreatmentCommands } from "./model/clinic-treatment-commands"
 import type { ClinicTreatmentsSnapshot } from "./model/clinic-treatment"
-import type { DoctorDirectorySnapshot, DoctorProfile } from "./model/doctor-profile"
+import { assignedDoctors, type DoctorDirectorySnapshot, type DoctorProfile } from "./model/doctor-profile"
 import type { DoctorProfileCommands } from "./model/doctor-profile-commands"
 import {
   isClinicProfileManagementInteractive,
@@ -48,6 +49,7 @@ export type ClinicProfileProps = Readonly<{
   onGallerySaved?: (snapshot: ClinicGallerySnapshot) => void
   onNavigationRequestChange?: (request: EditorDepartureRequest | null) => void
   onGalleryNavigationRequestChange?: (request?: (continuation: () => void) => void) => void
+  onPairApplied?: () => void
   onDoctorsChange?: (doctors: readonly DoctorProfile[]) => void
   onSourceProfileChanged?: (snapshot: ClinicProfileSnapshot) => void
   onTreatmentMissing?: () => void
@@ -76,6 +78,7 @@ export function ClinicProfile({
   onGallerySaved,
   onGalleryNavigationRequestChange,
   onNavigationRequestChange,
+  onPairApplied,
   onDoctorsChange,
   onSourceProfileChanged,
   onTreatmentMissing,
@@ -333,12 +336,14 @@ export function ClinicProfile({
   const screenActions: ClinicProfileScreenActions = {
     onAddressEdit: () => sourceActions.setDialog("address"),
     onDescriptionChange: sourceActions.changeDescription,
+    onPairApplied,
     onDoctorsChange: (doctors) => onDoctorsChange?.(doctors),
     onFocusHandled,
     onGalleryOpen: galleryController.actions.openGallery,
     onLanguagesChange: sourceActions.changeLanguages,
     onNameChange: sourceActions.changeName,
     onOpeningHoursEdit: () => sourceActions.setDialog("hours"),
+    onVisitEdit: () => sourceActions.setDialog("visit"),
     onProfileCancel: sourceActions.requestCancel,
     onProfileEdit: sourceActions.startEditing,
     onProfileReview: sourceActions.requestReview,
@@ -424,6 +429,19 @@ export function ClinicProfile({
           open
         />
       ) : null}
+      {sourceModel.dialog === "visit" && sourceModel.workingDraft ? (
+        <VisitInformationDialog
+          navigationNotice={navigationNotice}
+          onNavigationRequestChange={setDialogNavigation}
+          onOpenChange={(open) => {
+            if (!open) setNavigationNotice("")
+            sourceActions.setDialog(open ? "visit" : null)
+          }}
+          onSave={sourceActions.saveVisitInformation}
+          open
+          visitInformation={sourceModel.workingDraft.visitInformation}
+        />
+      ) : null}
 
       <ClinicGalleryManagerDialog controller={galleryController} triggerRef={galleryTriggerRef} />
       {treatments.dialogOpen &&
@@ -432,7 +450,14 @@ export function ClinicProfile({
         <TreatmentDialog
           onNavigationRequestChange={setDialogNavigation}
           availableTreatments={treatments.availableTreatments}
+          onPairApplied={onPairApplied}
+          onChangePair={doctorCommands.changePair}
           initialTreatment={treatments.selectedOffering}
+          assignedDoctors={
+            treatments.selectedOffering
+              ? assignedDoctors(doctorDirectory, treatments.selectedOffering.id)
+              : undefined
+          }
           isBusy={treatments.isBusy}
           isReadOnly={!isClinicProfileManagementInteractive(treatmentManagement)}
           message={treatments.dialogMessage}

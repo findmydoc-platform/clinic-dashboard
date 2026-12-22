@@ -10,7 +10,12 @@ import type {
 export type ClinicTreatmentReadError = "forbidden" | "temporarily-unavailable" | "unauthorized"
 
 export type ClinicTreatmentChangeError =
-  ClinicTreatmentReadError | "conflict" | "invalid-data" | "invalid-input" | "not-found"
+  | ClinicTreatmentReadError
+  | "assignment-required"
+  | "conflict"
+  | "invalid-data"
+  | "invalid-input"
+  | "not-found"
 
 export type ClinicTreatmentProviderResult<TValue, TError extends string> =
   Readonly<{ ok: true; value: TValue }> | Readonly<{ error: TError; ok: false }>

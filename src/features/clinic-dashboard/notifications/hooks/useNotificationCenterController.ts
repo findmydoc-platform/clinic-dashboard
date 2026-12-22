@@ -1,6 +1,7 @@
 "use client"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 import {
+  lastNotificationMember,
   nextNotificationExpiry,
   notificationRetryAt,
   visibleNotificationItems,
@@ -187,7 +188,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
       loadedExtent = {
         view: previous.view,
         presentationId: tail.presentationId,
-        occurredAt: tail.members.at(-1)!.occurredAt,
+        occurredAt: lastNotificationMember(tail).occurredAt,
       }
     }
     previousPrincipal = principalId
@@ -248,7 +249,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
         : []
     const tail = previousItems.at(-1)
     const previousTail = tail
-      ? { presentationId: tail.presentationId, occurredAt: tail.members.at(-1)!.occurredAt }
+      ? { presentationId: tail.presentationId, occurredAt: lastNotificationMember(tail).occurredAt }
       : loadedExtent?.view === activeView
         ? loadedExtent
         : undefined
@@ -292,7 +293,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
           const tail = items.at(-1)
           if (
             items.some((item) => item.presentationId === previousTail.presentationId) ||
-            (tail && tail.members.at(-1)!.occurredAt < previousTail.occurredAt)
+            (tail && lastNotificationMember(tail).occurredAt < previousTail.occurredAt)
           )
             break
           if (cursors.has(cursor)) return { ok: false as const, error: "CONTRACT_INCOMPATIBLE" as const }

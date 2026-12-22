@@ -11,6 +11,7 @@ import type {
 import {
   notificationPageFixture,
   notificationCommandsFixture,
+  updateNotificationFixtureMembers,
 } from "@/features/clinic-dashboard/notifications/testing/public"
 
 const commands: NotificationCommands = { load: vi.fn(), markRead: vi.fn() }
@@ -200,13 +201,10 @@ describe("personal notification navigation ownership", () => {
   it("reloads the personal loaded extent with fresh cursors after a clinic switch", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
     const first = notificationPageFixture.items[0]!
-    const older = {
-      ...notificationPageFixture.items[1]!,
-      members: notificationPageFixture.items[1]!.members.map((member) => ({
-        ...member,
-        occurredAt: "2026-10-13T09:00:00.000Z",
-      })),
-    }
+    const older = updateNotificationFixtureMembers(notificationPageFixture.items[1]!, (member) => ({
+      ...member,
+      occurredAt: "2026-10-13T09:00:00.000Z",
+    }))
     let revision = "before"
     const load = vi.fn<NotificationCommands["load"]>(async (query) => {
       const value: NotificationsResponse =
@@ -275,13 +273,10 @@ describe("personal notification navigation ownership", () => {
     async (change) => {
       vi.spyOn(navigator, "onLine", "get").mockReturnValue(true)
       const first = notificationPageFixture.items[0]!
-      const older = {
-        ...notificationPageFixture.items[1]!,
-        members: notificationPageFixture.items[1]!.members.map((member) => ({
-          ...member,
-          occurredAt: "2026-10-13T09:00:00.000Z",
-        })),
-      }
+      const older = updateNotificationFixtureMembers(notificationPageFixture.items[1]!, (member) => ({
+        ...member,
+        occurredAt: "2026-10-13T09:00:00.000Z",
+      }))
       let denied = false
       const load = vi.fn<NotificationCommands["load"]>(async (query) => {
         if (denied) return { ok: false, error: "CLINIC_ACCESS_DENIED" }

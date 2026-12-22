@@ -6,6 +6,7 @@ import { inquiryCommandsFixture } from "@/features/clinic-dashboard/messages/tes
 import {
   notificationCommandsFixture,
   notificationPageFixture,
+  type NotificationItem,
 } from "@/features/clinic-dashboard/notifications/testing/public"
 
 const review = {
@@ -31,7 +32,7 @@ const notification = {
       sourceOccurrence: { kind: "review_transition" as const, id: "review-transition-204" },
     },
   ],
-}
+} satisfies NotificationItem
 function notificationCommands() {
   return {
     ...notificationCommandsFixture,

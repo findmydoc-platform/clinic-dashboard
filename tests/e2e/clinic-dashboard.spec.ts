@@ -882,6 +882,12 @@ test("persists doctor creation and editing through the authenticated BFF", async
     (response) =>
       new URL(response.url()).pathname.endsWith("/image") && response.request().method() === "POST",
   )
+  await createDialog.getByRole("button", { name: "Add treatment offer" }).click()
+  await createDialog
+    .getByRole("combobox", { name: "Treatment offer 1" })
+    .selectOption("controlled-offering-1")
+  await createDialog.getByRole("combobox", { name: /^Treatment specialization 1/ }).selectOption("specialist")
+  await createDialog.getByRole("switch", { name: "Published profile" }).click()
   const activationResponse = page.waitForResponse((response) => {
     const pathname = new URL(response.url()).pathname
     return (
@@ -920,22 +926,27 @@ test("persists doctor creation and editing through the authenticated BFF", async
   await editDialog.getByRole("switch", { name: "Published profile" }).click()
   await editDialog.getByRole("combobox", { name: "Specialty 1" }).selectOption("specialty-dermatology")
 
-  const updateDoctorResponse = page.waitForResponse((response) => {
-    const pathname = new URL(response.url()).pathname
-    return (
-      /^\/api\/dashboard\/clinics\/controlled-clinic\/doctors\/[^/]+$/u.test(pathname) &&
-      response.request().method() === "PATCH"
-    )
-  })
+  await expect(editDialog.getByRole("button", { name: "Save doctor" })).toBeDisabled()
+  await expect(editDialog.getByRole("status")).toContainText("save your edits")
+  await editDialog.getByRole("switch", { name: "Published profile" }).click()
   const updateSpecialtyResponse = page.waitForResponse(
     (response) =>
       /\/specialties\/[^/]+$/u.test(new URL(response.url()).pathname) &&
       response.request().method() === "PATCH",
   )
   await editDialog.getByRole("button", { name: "Save doctor" }).click()
-  const [updatedDoctor, updatedSpecialty] = await Promise.all([updateDoctorResponse, updateSpecialtyResponse])
-  expect(updatedDoctor.ok()).toBe(true)
-  expect(updatedSpecialty.ok()).toBe(true)
+  expect((await updateSpecialtyResponse).ok()).toBe(true)
+  await expect(editDialog).not.toBeVisible()
+  await expect(createdDoctorRow.getByText("Active", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Edit Lea Fischer" }).click()
+  await editDialog.getByRole("switch", { name: "Published profile" }).click()
+  const deactivation = page.waitForResponse((response) =>
+    response.url().endsWith("/doctor-treatments/change"),
+  )
+  await editDialog.getByRole("button", { name: "Save doctor" }).click()
+  const applied = await deactivation
+  expect(applied.status()).toBe(200)
+  expect(applied.request().postDataJSON().change.kind).toBe("deactivateDoctor")
   await expect(editDialog).not.toBeVisible()
   await expect(createdDoctorRow.getByText("Inactive", { exact: true })).toBeVisible()
   await expect(createdDoctorRow.getByText("Dermatology · specialist", { exact: true })).toBeVisible()

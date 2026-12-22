@@ -732,3 +732,22 @@ describe("clinic profile source controller", () => {
     expect(result.current.model.statusMessage).toBe("Draft discarded.")
   })
 })
+
+it("keeps the submitted draft frozen while waiting for the clinic save", async () => {
+  const persisted = createClinicProfileSourceCommandsFixture()
+  const commands = { ...persisted, createDraft: vi.fn(() => new Promise<ClinicProfileSnapshot>(() => {})) }
+  const { result, unmount } = renderEditor(() =>
+    useClinicProfileSourceController({ commands, initialSnapshot: clinicProfileSourceFixture }),
+  )
+  act(() => result.current.actions.startEditing())
+  act(() => result.current.actions.changeName("Clinic draft"))
+  act(() => {
+    void result.current.actions.saveDraft()
+  })
+  const before = result.current.model.workingDraft
+  act(() => result.current.actions.setDialog("visit"))
+  expect(result.current.model.dialog).toBeNull()
+  act(() => result.current.actions.saveVisitInformation(before?.visitInformation))
+  expect(result.current.model.workingDraft).toBe(before)
+  unmount()
+})

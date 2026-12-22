@@ -27,11 +27,12 @@ const sectionLabels = {
   address: "Address",
   hours: "Opening hours",
   profile: "Profile basics",
+  visit: "Facilities & patient services",
 } as const
 
 function StructuredDiff({ change }: Readonly<{ change: ClinicProfileChange }>) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 wrap-anywhere whitespace-pre-wrap">
       <del className="rounded-sm bg-[var(--surface)] px-0.5 text-[color-mix(in_srgb,var(--foreground)_52%,var(--muted-foreground))] decoration-2">
         <span className="sr-only">Removed: </span>
         {change.before || "Not provided"}
@@ -57,7 +58,7 @@ export function PublishReviewDialog({
   statusMessage,
 }: PublishReviewDialogProps) {
   const hasErrors = Object.keys(errors).length > 0
-  const sections = (["profile", "address", "hours"] as const)
+  const sections = (["profile", "address", "hours", "visit"] as const)
     .map((section) => ({
       changes: changeSet.changes.filter((change) => change.section === section),
       id: section,

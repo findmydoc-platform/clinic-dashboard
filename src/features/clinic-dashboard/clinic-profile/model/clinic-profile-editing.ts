@@ -1,3 +1,4 @@
+import { visitDetails, normalizeVisitInformation, clinicProfileLanguageLabels } from "./visit-information"
 import {
   clinicProfileWeekdayValues,
   createClinicProfileDraftInput,
@@ -8,21 +9,6 @@ import {
   type ClinicProfileSourceFields,
   type ClinicProfileWeekday,
 } from "./clinic-profile-source"
-
-export const clinicProfileLanguageLabels = {
-  arabic: "Arabic",
-  chinese: "Chinese",
-  english: "English",
-  french: "French",
-  german: "German",
-  italian: "Italian",
-  japanese: "Japanese",
-  korean: "Korean",
-  portuguese: "Portuguese",
-  russian: "Russian",
-  spanish: "Spanish",
-  turkish: "Turkish",
-} as const
 
 export const clinicProfileWeekdayLabels = {
   friday: "Friday",
@@ -38,6 +24,7 @@ export type ClinicProfileEditableField =
   | "name"
   | "descriptionText"
   | "supportedLanguages"
+  | `visitInformation.${ReturnType<typeof visitDetails>[number][0]}`
   | "address.street"
   | "address.houseNumber"
   | "address.cityId"
@@ -61,7 +48,7 @@ export type ClinicProfileChange =
       field: ClinicProfileEditableField
       kind: "structured"
       label: string
-      section: "address" | "hours" | "profile"
+      section: "address" | "hours" | "profile" | "visit"
     }>
 
 export type ClinicProfileChangeSet = Readonly<{
@@ -85,6 +72,7 @@ function normalizeDraft(input: ClinicProfileDraftInput) {
         )
       : undefined,
     supportedLanguages: [...input.supportedLanguages].sort(),
+    visitInformation: normalizeVisitInformation(input.visitInformation),
   }
 }
 
@@ -196,6 +184,7 @@ export function resolveClinicProfileDraftInput(
     name: input.name,
     openingHours: input.openingHours,
     supportedLanguages: input.supportedLanguages,
+    visitInformation: input.visitInformation,
   }
 }
 
@@ -285,6 +274,22 @@ export function createClinicProfileChangeSet(snapshot: ClinicProfileSnapshot): C
       kind: "structured",
       label: clinicProfileWeekdayLabels[weekday],
       section: "hours",
+    })
+  }
+
+  const beforeVisit = new Map(
+    visitDetails(published.visitInformation).map(([field, , value]) => [field, value]),
+  )
+  for (const [field, label, after] of visitDetails(current.visitInformation)) {
+    const before = beforeVisit.get(field) ?? ""
+    if (before === after) continue
+    changes.push({
+      after,
+      before,
+      field: `visitInformation.${field}`,
+      kind: "structured",
+      label,
+      section: "visit",
     })
   }
 
