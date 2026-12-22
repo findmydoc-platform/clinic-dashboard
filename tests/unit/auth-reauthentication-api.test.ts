@@ -14,6 +14,7 @@ describe("clinic dashboard browser reauthentication", () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
@@ -88,18 +89,45 @@ describe("clinic dashboard browser reauthentication", () => {
   })
 
   it("allows another attempt when a pending request times out after eight seconds", async () => {
-    const controller = new AbortController()
-    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal)
-    const fetcher: typeof fetch = (_, init) =>
-      new Promise<Response>((_, reject) => {
+    vi.useFakeTimers()
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((delay) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), delay)
+      return controller.signal
+    })
+    let requestAborted = false
+    const fetcher: typeof fetch = (_, init) => {
+      if (requestAborted) return Promise.resolve(jsonResponse({ reauthenticated: true }))
+
+      return new Promise<Response>((_, reject) => {
         const signal = init?.signal
-        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+        signal?.addEventListener(
+          "abort",
+          () => {
+            requestAborted = true
+            reject(signal.reason)
+          },
+          { once: true },
+        )
       })
+    }
     vi.stubGlobal("fetch", fetcher)
 
     const result = reauthenticateClinicDashboardSession("test-password")
-    expect(timeout).toHaveBeenCalledWith(8_000)
-    controller.abort(new DOMException("Timed out", "TimeoutError"))
+    let settled = false
+    void result.then(() => {
+      settled = true
+    })
+
+    await vi.advanceTimersByTimeAsync(7_999)
+    expect(requestAborted).toBe(false)
+    expect(settled).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(requestAborted).toBe(true)
     await expect(result).resolves.toEqual({ status: "temporarily-unavailable" })
+    await expect(reauthenticateClinicDashboardSession("retry-password")).resolves.toEqual({
+      status: "reauthenticated",
+    })
   })
 })

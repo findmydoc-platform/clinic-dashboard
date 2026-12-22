@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
-import { userEvent, within } from "storybook/test"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import { toast } from "sonner"
 import { Button } from "./button"
 import { Toaster } from "./sonner"
@@ -26,6 +26,10 @@ type Story = StoryObj<typeof meta>
 
 export const Success: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Show success" }))
+    const canvas = within(canvasElement)
+    const document = within(canvasElement.ownerDocument.body)
+    await expect(document.queryByText("Profile published.")).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole("button", { name: "Show success" }))
+    await waitFor(() => expect(document.getByText("Profile published.")).toBeVisible())
   },
 }
