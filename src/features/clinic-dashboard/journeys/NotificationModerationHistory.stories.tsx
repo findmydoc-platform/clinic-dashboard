@@ -3,7 +3,10 @@ import { useState } from "react"
 import { expect, fn, userEvent, within } from "storybook/test"
 import cases from "../../../../tests/fixtures/clinic-notifications-v1.json"
 import { NotificationCenter, type NotificationCommands } from "../notifications/public"
-import { notificationsResponseSchema } from "../notifications/testing/public"
+import {
+  notificationsResponseSchema,
+  updateNotificationFixtureMembers,
+} from "../notifications/testing/public"
 
 const moderationHistory = notificationsResponseSchema.parse({
   ...cases[8]!.response,
@@ -60,13 +63,12 @@ const moderationHistoryRender: NonNullable<Story["render"]> = function Moderatio
     return {
       async load(query: Parameters<NotificationCommands["load"]>[0]) {
         if (moderationHistory.mode !== "page") throw new Error("Expected history page")
-        const items = moderationHistory.items.map((item) => ({
-          ...item,
-          members: item.members.map((member) => ({
+        const items = moderationHistory.items.map((item) =>
+          updateNotificationFixtureMembers(item, (member) => ({
             ...member,
             readAt: marked.has(member.notificationId) ? "2026-10-14T09:01:00.000Z" : null,
           })),
-        }))
+        )
         return {
           ok: true as const,
           value: {

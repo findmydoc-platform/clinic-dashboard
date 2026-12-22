@@ -5,6 +5,7 @@ import cases from "../../../../tests/fixtures/clinic-notifications-v1.json"
 import { NotificationCenter } from "./NotificationCenter"
 import { notificationsResponseSchema } from "./model/notification-schema"
 import type { NotificationCommands, NotificationMarkResult, NotificationItem } from "./model/notifications"
+import { updateNotificationFixtureMembers } from "./testing/notifications.fixtures"
 
 const page = notificationsResponseSchema.parse(cases[0]!.response)
 if (page.mode !== "page") throw new Error("Expected notification page fixture")
@@ -85,13 +86,12 @@ const renderPersonalMarking: NonNullable<Story["render"]> = function PersonalMar
                   nextUnreadCountChangeAt: read ? null : "2027-01-12T09:00:00.000Z",
                   items: read
                     ? query.mode === "page" && query.view === "all"
-                      ? page.items.map((item) => ({
-                          ...item,
-                          members: item.members.map((member) => ({
+                      ? page.items.map((item) =>
+                          updateNotificationFixtureMembers(item, (member) => ({
                             ...member,
                             readAt: "2026-10-14T09:01:00.000Z",
                           })),
-                        }))
+                        )
                       : []
                     : page.items,
                 }
@@ -254,7 +254,7 @@ export const FixedSelectionAfterLaterArrival: Story = {
           reads += 1
           if (page.mode !== "page") throw new Error("Expected page fixture")
           const base = page.items[0]!.members[0]!
-          const members = ["message-a", "message-b", ...(reads > 1 ? ["message-c"] : [])]
+          const [first, ...rest] = ["message-a", "message-b", ...(reads > 1 ? ["message-c"] : [])]
             .filter((id) => submissions < 2 || id === "message-c")
             .map((id) => ({
               ...base,
@@ -268,14 +268,16 @@ export const FixedSelectionAfterLaterArrival: Story = {
             value: {
               ...page,
               view: query.mode === "page" ? query.view : ("unread" as const),
-              items: [
-                {
-                  ...page.items[0]!,
-                  kind: "patient_message_group" as const,
-                  display: { eventLabel: `${members.length} new messages` },
-                  members,
-                },
-              ],
+              items: first
+                ? [
+                    {
+                      ...page.items[0]!,
+                      kind: "patient_message_group" as const,
+                      display: { eventLabel: `${rest.length + 1} new messages` },
+                      members: [first, ...rest],
+                    },
+                  ]
+                : [],
             },
           }
         },
@@ -485,6 +487,13 @@ export const OpeningKeepsOriginalMembersDuringRefresh: Story = {
             reads += 1
             if (page.mode !== "page") throw new Error("Expected page")
             const base = page.items[0]!
+            const member = (id: string) => ({
+              ...base.members[0],
+              sourceRecord: { kind: "inquiry" as const, id: "record-001" },
+              notificationId: id,
+              eventType: "patient_message_received" as const,
+              sourceOccurrence: { kind: "patient_message" as const, id },
+            })
             return {
               ok: true as const,
               value: {
@@ -495,14 +504,12 @@ export const OpeningKeepsOriginalMembersDuringRefresh: Story = {
                     ...base,
                     kind: "patient_message_group" as const,
                     display: { eventLabel: reads > 1 ? "3 new messages" : "2 new messages" },
-                    members: ["selected-a", "selected-b", ...(reads > 1 ? ["later-c"] : [])].map((id) => ({
-                      ...base.members[0]!,
-                      sourceRecord: { kind: "inquiry" as const, id: "record-001" },
-                      notificationId: id,
-                      eventType: "patient_message_received" as const,
-                      sourceOccurrence: { kind: "patient_message" as const, id },
-                    })),
-                  },
+                    members: [
+                      member("selected-a"),
+                      member("selected-b"),
+                      ...(reads > 1 ? [member("later-c")] : []),
+                    ],
+                  } satisfies NotificationItem,
                 ],
               },
             }
@@ -1072,7 +1079,7 @@ export const PatientMessageAnchorAfterOldestExpires: Story = {
   render: function ExpiredAnchorCenter(args) {
     const [source] = useState(() => {
       const now = Date.now()
-      const members = group.members.map((member, index) => {
+      const remaining = updateNotificationFixtureMembers(group, (member, index) => {
         const expiresAt = now + (index === 0 ? -1_000 : 60_000)
         return {
           ...member,
@@ -1080,7 +1087,6 @@ export const PatientMessageAnchorAfterOldestExpires: Story = {
           expiresAt: new Date(expiresAt).toISOString(),
         }
       })
-      const remaining = { ...group, members }
       return {
         load: fn(async (query: import("./model/notifications").NotificationReadQuery) =>
           query.mode === "summary"
@@ -1502,7 +1508,7 @@ export const ExpiryRemovesEachGroupMemberAtItsDeadline: Story = {
     const [source] = useState(() => {
       const firstDeadline = Date.now() + 1_800
       const finalDeadline = Date.now() + 3_600
-      const members = group.members.map((member, index) => {
+      const expiringGroup = updateNotificationFixtureMembers(group, (member, index) => {
         const expiresAt = index === 0 ? firstDeadline : finalDeadline
         return {
           ...member,
@@ -1514,7 +1520,7 @@ export const ExpiryRemovesEachGroupMemberAtItsDeadline: Story = {
         ...fixture,
         unreadCount: 1,
         nextUnreadCountChangeAt: new Date(finalDeadline).toISOString(),
-        items: [{ ...group, members }],
+        items: [expiringGroup],
       }
       return {
         async load(query) {
@@ -1998,13 +2004,12 @@ export const PersonalClinicAttribution: Story = {
                       presentationId: "personal-one",
                     },
                     {
-                      ...page.items[0]!,
-                      clinic: { id: "clinic-two", name: "Current Clinic Two" },
-                      presentationId: "personal-two",
-                      members: page.items[0]!.members.map((member) => ({
+                      ...updateNotificationFixtureMembers(page.items[0]!, (member) => ({
                         ...member,
                         notificationId: `second-${member.notificationId}`,
                       })),
+                      clinic: { id: "clinic-two", name: "Current Clinic Two" },
+                      presentationId: "personal-two",
                     },
                   ],
                 },

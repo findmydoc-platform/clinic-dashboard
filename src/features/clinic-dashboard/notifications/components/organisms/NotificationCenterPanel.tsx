@@ -8,6 +8,7 @@ import { RatingStars } from "@/components/ui/rating-stars"
 import { cn } from "@/lib/utils"
 import {
   displayedUnreadSelection,
+  lastNotificationMember,
   notificationFailureCopy,
   type NotificationOpeningState,
   type NotificationItem,
@@ -423,7 +424,7 @@ export function NotificationCenterPanel({
             ) : (
               <ul aria-label="Notifications" className="divide-y divide-[var(--border)]">
                 {items.map((item, index) => {
-                  const member = item.members.at(-1)!
+                  const member = lastNotificationMember(item)
                   const isUnread = item.members.some((member) => member.readAt === null)
                   const date = member.occurredAt.slice(0, 10)
                   const showDate =
