@@ -105,9 +105,10 @@ over HTTP.
 
 The recovery page submits one same-origin form POST to `/api/auth/session/recover`. With JavaScript disabled, the user
 selects Continue. The central mutation guard validates the exact origin and the session-bound HMAC-CSRF cookie against
-the submitted form token. The form accepts only `attempt`, `csrf`, `mode` (`refresh` or `clear`), and the existing canonical `next`
-destination (`/` or one validated inquiry deep link); duplicate fields and bodies larger than 8 KiB are rejected. Neither
-route is public. The Proxy forwards newly issued CSRF cookies to the server render as well as to the browser response.
+the submitted `csrf` field. Only `attempt`, `csrf`, `mode` (`refresh` or `clear`) and `next` are accepted.
+The [return target parser](../src/features/clinic-dashboard/auth/model/auth.ts) permits the root, a validated inquiry link,
+a clinic and section, or an exact clinic inquiry or review link. Duplicate fields and bodies over 8 KiB are rejected.
+Both routes require authentication. The Proxy forwards new CSRF cookies to the server render and the browser.
 
 In `refresh` mode, the handler verifies the clinic session, explicitly refreshes once, and retries the bootstrap once
 with the new token. Approval returns a private `303` to the destination with a signed `sessionRecovery` marker. Its HMAC
@@ -135,6 +136,7 @@ The Dashboard owns these same-origin contracts:
 | `/api/auth/callback`                                 | `POST`                   | Validate same-origin CSRF, perform `verifyOtp`, retain the verified session, and call Website `confirmAction`. Signed subject-and-flow state resumes Website failures without consuming the token again.                                      |
 | `/api/auth/password/reset`                           | `POST`                   | Forward only the email and Vercel-controlled original IP through Website `requestRecovery`; always return the neutral `202` acceptance for syntactically valid requests.                                                                      |
 | Invite/reset completion                              | `POST`                   | Require the verified session and matching confirmed grant, forward the password to Website `completeAction`, and clear state/sign out only after Website completion succeeds. Exact uncertain retries preserve the original request envelope. |
+| `/api/auth/reauthenticate`                           | `POST`                   | Verify the current clinic session, inquiry read capability and password before disclosing protected contact details. The renewed identity must match.                                                                                         |
 | `/api/auth/logout`                                   | `POST`                   | Validate origin and CSRF, revoke the Supabase session as supported, clear local session cookies, and return a controlled login destination.                                                                                                   |
 | `/auth/session/recover`                              | `GET`                    | Render the protected recovery form with one automatic submission or a Continue action without JavaScript.                                                                                                                                     |
 | `/api/auth/session/recover`                          | `POST`                   | Validate the bounded form, origin and session-bound CSRF; refresh and retry once or verify and clear without refresh; propagate cookies through a private `303`.                                                                              |
@@ -158,7 +160,7 @@ five password-reset requests per hour. Route handlers additionally reject authen
 
 The Dashboard consumes the [Website auth-action protocol v1](https://github.com/findmydoc-platform/website/blob/8f5ccae84c3c0ce15b8d81d68377eec83f97557d/docs/integrations/auth-action-protocol.md).
 That merged contract owns action references, current principal eligibility, lifecycle transitions, original-IP recovery
-admission, recipients, the existing catalog, Outbox, Lettermint and the pinned templates package `0.3.0`. Dashboard
+admission, recipients, the catalog, Outbox, Lettermint and the templates package version. Dashboard
 owns no mail sender, action store, delivery retry system or service-role credential.
 
 The server-only client signs exact JSON request bytes with an environment-specific service HMAC. It rejects redirects,
@@ -271,19 +273,14 @@ clinic-origin completion evidence and its guards retain their established semant
 
 ## CSRF and Origin Contract
 
-Every authenticated state-changing Route Handler composes one central mutation guard. Route implementations cannot
-replace or partially reproduce the guard. The guard:
+All state-changing routes use the central mutation guard. The submitted `Origin` must match the request origin
+and a trusted origin for this environment. The guard rejects missing, malformed and cross-host origins.
+It compares the signed CSRF cookie in constant time with the request header or, for session recovery, the form's
+`csrf` field. The HMAC binds a nonce to the session. Deployed cookies have `Secure`, `Path=/` and no `Domain`.
 
-1. requires the browser `Origin` to equal the request URL origin and belong to the environment-scoped trusted Dashboard
-   origin set;
-2. rejects missing, malformed, cross-host, or untrusted browser origins;
-3. validates a stateless HMAC-signed CSRF token from a host-bound cookie against the request header using timing-safe
-   comparisons;
-4. binds the HMAC to the current validated Supabase session plus a random nonce, so a token from another session is
-   rejected;
-5. in deployed environments requires `Secure`, `Path=/`, and no `Domain` attribute;
-6. validates content type and request schema before any upstream call; and
-7. derives principal, clinic, and actor from the authenticated Payload result.
+Handlers check content type and validate the command before forwarding it. Identity and capability checks may require
+an upstream read before full input validation. The server derives the actor and checks the requested clinic against
+Payload authorization.
 
 Local development and Production each trust only their configured exact origin. Preview additionally trusts the
 validated current Vercel deployment URL and exact `https://clinics.preview.findmydoc.eu`. Preview deployment
@@ -389,11 +386,10 @@ switches and reject obsolete responses; unfinished replies, notes and uploads us
 Exact inquiry opening does not depend on the currently loaded queue page. Controlled browser evidence
 covers local behavior and does not establish Preview or Production acceptance.
 
-The patient-inquiry domain uses one private `PatientInquiryProvider` for both `loadQueue()` and
-`changeStatus({ inquiryId, status })`. Its Payload adapter owns the current-record read, transition validation, and
-status write; the browser and Route Handler do not observe that sequence. The adapter validates website responses and
-projects only the approved inquiry fields. Its Controlled implementation is selected by the existing local test mode,
-uses the same provider contract, and is impossible to enable in Preview or Production. No Payload failure selects
+The private `PatientInquiryProvider` reads the queue and applies `changeState` commands. Each command includes the
+inquiry ID, action, `expectedRevision` and action-specific fields. The [Payload adapter](../src/features/clinic-dashboard/messages/server/payload-inquiries.ts)
+sends a single `PATCH /api/clinic-dashboard/clinics/:clinicId/inquiries/state`. Website validates the transition and
+revision during the write. The Dashboard validates and minimizes the response. A provider failure never selects
 Controlled data.
 
 `submitAppeal({ caseId, text })` uses the existing Website `POST /api/clinic-dashboard/clinics/{clinicId}/inquiries/appeal`
@@ -444,19 +440,18 @@ The provider checks configured origin and exact target path before fetching; the
 before returning bytes. A foreign token, media ID, or target cannot transfer ownership. All responses remain private
 and `no-store`; browser code receives no Bearer token or direct upstream media URL.
 
-Gallery stays under the existing **Clinic profile** navigation item. Its separate editor gives gallery and profile drafts their own save and cancel boundaries. [Gallery editor decision](https://github.com/findmydoc-platform/clinic-dashboard/pull/116#what-changed) While the profile domain is closed, an internal
-`ClinicGalleryWorkspace` composes the existing gallery and manager without activating profile, doctor, or treatment
-operations. Unsaved changes and active uploads register with the shared departure guard. Workspace remounting drops
-old responses; a late upload uses its original clinic commands for draft cleanup. Controlled browser checks prove
-this local UI/BFF behavior, not real Preview authorization or acceptance.
+The [gallery editor](https://github.com/findmydoc-platform/clinic-dashboard/pull/116#what-changed) and the profile
+editor are available under **Clinic profile** with separate drafts and save actions. Both use the shared departure
+guard. A clinic switch discards late UI responses. A late upload still uses the original clinic for cleanup.
+Controlled browser checks cover local behavior only.
 
 ## Error and UI State Mapping
 
-The website bootstrap exposes three stable upstream errors that the Dashboard must preserve without displaying raw
-upstream details:
+Website returns a closed error code. The Dashboard keeps upstream details out of browser responses.
 
 | Payload bootstrap response                            | Meaning                                                                                       | Dashboard behavior                                                                                            |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `400` with `CLINIC_DASHBOARD_INVALID_CONTRACT`        | Missing or unsupported contract negotiation.                                                  | Block access and show the unavailable state.                                                                  |
 | `401` with `CLINIC_DASHBOARD_UNAUTHORIZED`            | Missing or invalid Bearer token, wrong principal type, or no matching clinic staff.           | Attempt one controlled session refresh; persistent failure clears invalid cookies and enters the login state. |
 | `403` with `CLINIC_DASHBOARD_ACCESS_DENIED`           | Clinic staff is ineligible for Dashboard access.                                              | Preserve the session and render the appropriate access state without clinic data.                             |
 | `503` with `CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE` | Another upstream service failed or the cause is uncertain.                                    | Preserve the session and offer a retry.                                                                       |
@@ -464,8 +459,9 @@ upstream details:
 
 An eligible staff member without an available clinic receives `200` with `clinics: []`. The Dashboard preserves the session and shows a restricted workspace.
 
-Every upstream bootstrap response is private and carries `Cache-Control: private, no-store`, `Pragma: no-cache`,
-`Expires: 0`, and `Vary: Authorization`. The Dashboard response must retain equivalent private no-store behavior.
+Website bootstrap responses use `Cache-Control: private, no-store`. The endpoint adds `Pragma: no-cache`,
+`Expires: 0` and `Vary: Authorization, X-Findmydoc-Clinic-Dashboard-Contract, X-Findmydoc-Clinic-Scope-Contract`.
+A database failure can occur before endpoint dispatch. The private Dashboard bootstrap response varies on `Cookie`.
 
 The route determines the browser-facing status:
 
@@ -492,11 +488,9 @@ Other BFF boundary cases:
 
 All protected pages require explicit loading, empty, forbidden, expired-session, and upstream-unavailable states.
 
-Patient-inquiry providers return only closed domain errors. Queue failures map to the existing
-`temporarily-unavailable` UI state. The status route maps `not-found` to `404 INQUIRY_NOT_FOUND`, `conflict` to
-`409 INQUIRY_STATUS_CONFLICT`, and an unavailable or malformed upstream response to
-`503 INQUIRY_SERVICE_UNAVAILABLE`. Existing session, access, origin, CSRF, input, and private-cache responses are
-unchanged.
+Queue failures use the `temporarily-unavailable` UI state. The inquiry state route returns `404` for `not-found`,
+`409` for `conflict`, `503` for `service-unavailable` and `504` for `service-timeout`. Session, access, origin,
+CSRF and input checks also apply. All responses remain private.
 
 ## Environment Contract
 

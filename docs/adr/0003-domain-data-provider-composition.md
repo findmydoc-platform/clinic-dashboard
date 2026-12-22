@@ -1,6 +1,7 @@
 # ADR 0003: Domain Data Provider Composition
 
 - Status: Accepted
+- Proposed partial successor: [ADR 0004](0004-provider-scope-and-test-state.md) for provider scope, inquiry operations and controlled test state.
 - Date: 2026-07-27
 - Decision owners: Product and platform engineering
 - Implementation plan: [Dashboard Domain Provider Composition Plan](../plans/dashboard-domain-provider-composition.md)

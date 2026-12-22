@@ -1,6 +1,6 @@
 # Cross-app inquiry acceptance
 
-The adoption lane uses only synthetic identities and content. It starts an isolated Website/Payload/Postgres/S3Mock stack, a local Supabase identity stub, and the Clinic Dashboard. The Dashboard keeps controlled authentication for its shell but routes only inquiry communication through the real Website contract. No Preview, production, generic Payload collection route, or fixture-backed inquiry provider is accepted as a fallback.
+The adoption lane uses only synthetic identities and content. It starts an isolated Website/Payload/Postgres/S3Mock stack, a local Supabase identity stub, and the Clinic Dashboard. The Dashboard keeps controlled authentication for its shell but uses the local Website contracts for inquiries, reviews and notifications. No Preview, production, generic Payload collection route, or fixture-backed inquiry provider is accepted as a fallback.
 
 Run from the Clinic Dashboard checkout:
 
