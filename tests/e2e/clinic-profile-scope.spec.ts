@@ -109,6 +109,152 @@ test("keeps profile drafts, opening hours and publication on the selected clinic
   expect(errors).toEqual([])
 })
 
+test("reviews and publishes facilities, arrival and support only in the selected clinic", async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.text().includes("403")) errors.push(message.text())
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page)
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click()
+  const edit = page.getByRole("button", { name: "Edit facilities & patient services" })
+  await page.setViewportSize({ width: 320, height: 500 })
+  const jump = page.getByRole("link", { name: "Jump to facilities & patient services" })
+  await expect(jump).toBeVisible()
+  await jump.press("Enter")
+  const services = page.getByRole("heading", { name: "Facilities & patient services", exact: true })
+  await expect(services).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(edit).toBeFocused()
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  await stableScreenshot(page, "services-jump-compact")
+  await expect.poll(async () => (await edit.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await edit.press("Enter", { timeout: 5000 })
+  const dialog = page.getByRole("dialog", { name: "Edit facilities & patient services" })
+  await dialog.getByRole("checkbox", { name: "Guest Wi-Fi" }).press("Space")
+  await dialog.getByRole("checkbox", { name: "Step-free entrance" }).check()
+  await dialog.getByRole("checkbox", { name: "Accessible toilet" }).check()
+  await page.setViewportSize({ width: 320, height: 500 })
+  await dialog.getByLabel("Inpatient beds").fill("-1")
+  await dialog.getByRole("button", { name: "Apply changes", exact: true }).click()
+  await expect(dialog.getByLabel("Inpatient beds")).toBeFocused()
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 })
+  await stableScreenshot(page, "facilities-error-compact")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dialog.getByLabel("Inpatient beds").fill("0")
+  await dialog.getByLabel("Travel time from the airport in minutes").fill("35")
+  await dialog.getByRole("checkbox", { name: "Airport transfer" }).check({ timeout: 5000 })
+  await dialog.getByLabel("Transfer conditions").fill("Book one day ahead")
+  await dialog.getByLabel("Directions").fill("Use exit B")
+  await stableScreenshot(page, "arrival-dialog-mobile")
+  await dialog.getByRole("checkbox", { name: "Interpretation available" }).press("Space")
+  for (const [label, language] of [
+    ["Patient coordination", "Arabic"],
+    ["Written care plans", "Spanish"],
+    ["Interpretation languages", "French"],
+  ] as const) {
+    await dialog.getByLabel(label).fill(language)
+    await dialog.getByRole("option", { name: language }).click()
+  }
+  await dialog.getByLabel("Support notes").fill("Ask at reception")
+  await dialog.getByLabel("Support notes").scrollIntoViewIfNeeded()
+  await stableScreenshot(page, "support-dialog-mobile")
+  await dialog.getByRole("button", { name: "Apply changes", exact: true }).click()
+  await expect(edit).toBeFocused()
+  await page.setViewportSize({ width: 320, height: 500 })
+  await jump.press("Enter")
+  await expect(services).toBeFocused()
+  await expect(edit).toBeInViewport({ ratio: 1 })
+  await stableScreenshot(page, "services-jump-dirty")
+  const summary = page.getByText(/Guest Wi-Fi, Step-free entrance, Accessible toilet/)
+  await summary.evaluate((element) => element.scrollIntoView({ block: "start" }))
+  const lastRow = await summary.boundingBox()
+  const unsaved = await page.getByText("Unsaved changes", { exact: true }).boundingBox()
+  expect(lastRow!.y + lastRow!.height).toBeLessThan(unsaved!.y)
+  await stableScreenshot(page, "facilities-dirty-compact")
+  await page.setViewportSize({ width: 390, height: 844 })
+  const saving = page.waitForRequest(
+    (request) => request.method() === "PUT" && request.url().endsWith("/controlled-clinic/profile/draft"),
+  )
+  await page.getByRole("button", { name: "Save draft", exact: true }).first().click()
+  const saved = await saving
+  await page.getByRole("button", { name: "Review & publish" }).click()
+  const review = page.getByRole("dialog", { name: "Review and publish" })
+  await expect(review.getByText(/Added: .*Guest Wi-Fi/)).toBeVisible()
+  await expect(review.getByText(/Added: .*Step-free entrance.*Accessible toilet/)).toBeVisible()
+  await expect(review.getByText("Added: 0", { exact: true })).toBeVisible()
+  const readProfile = async () =>
+    (await page.request.get("/api/dashboard/clinics/controlled-clinic/profile")).json()
+  const before = await readProfile()
+  expect(before.published.visitInformation).toBeUndefined()
+  for (const detail of [
+    "Book one day ahead",
+    "Use exit B",
+    "Spanish",
+    "Arabic",
+    "French",
+    "Ask at reception",
+  ]) {
+    await expect(review.getByText("Added: " + detail, { exact: true })).toBeVisible()
+  }
+  await stableScreenshot(page, "support-review-mobile")
+  const facilities = {
+    attributes: ["wifi"],
+    accessibility: ["stepFreeEntrance", "accessibleToilet"],
+    inpatientBeds: 0,
+  }
+  expect(before.draft.visitInformation.facilities).toEqual(facilities)
+  const foreign = await page.request.put("/api/dashboard/clinics/foreign-clinic/profile/draft", {
+    data: saved.postDataJSON(),
+    headers: { origin: new URL(page.url()).origin, "x-csrf-token": saved.headers()["x-csrf-token"]! },
+  })
+  expect(foreign.status()).toBe(403)
+  await review.getByRole("button", { name: "Publish changes" }).click()
+  await expect(review).not.toBeVisible()
+  await page.goto("/clinics/controlled-clinic?section=profile")
+  await expect(summary).toBeVisible()
+  await page.getByRole("heading", { name: "Facilities & patient services" }).scrollIntoViewIfNeeded()
+  await stableScreenshot(page, "facilities-published-mobile")
+  const after = await readProfile()
+  expect(after.published.visitInformation).toEqual({
+    facilities,
+    arrival: {
+      airportTravelMinutes: 35,
+      airportTransfer: true,
+      directions: "Use exit B",
+      transferConditions: "Book one day ahead",
+    },
+    internationalCare: {
+      coordinationLanguages: ["arabic"],
+      writtenPlanLanguages: ["spanish"],
+      interpretationAvailable: true,
+      interpretationLanguages: ["french"],
+      supportNotes: "Ask at reception",
+    },
+  })
+  expect(after.draft).toBeUndefined()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.getByRole("button", { name: /Open account menu/ }).click()
+  await page.getByRole("menuitemcheckbox", { name: "Dark mode" }).click()
+  await page.keyboard.press("Escape")
+  await expect(page.locator("html")).toHaveClass(/dark/)
+  await page.getByRole("button", { name: "Edit profile", exact: true }).click()
+  await edit.scrollIntoViewIfNeeded()
+  await stableScreenshot(page, "facilities-edit-desktop-dark")
+  await edit.press("Enter")
+  await expect(dialog.getByRole("checkbox", { name: "Accessible toilet" })).toBeChecked()
+  await expect(dialog.getByLabel("Transfer conditions")).toHaveValue("Book one day ahead")
+  await dialog.getByLabel("Support notes").focus()
+  await stableScreenshot(page, "support-dialog-desktop-dark")
+  await page.keyboard.press("Escape")
+  await expect(edit).toBeFocused()
+  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test("keeps failed-save departure blocked and captures the real draft before source403 recovery", async ({
   page,
 }) => {

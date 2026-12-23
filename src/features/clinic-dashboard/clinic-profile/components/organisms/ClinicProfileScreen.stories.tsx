@@ -21,6 +21,7 @@ const actions = {
   onLanguagesChange: fn(),
   onNameChange: fn(),
   onOpeningHoursEdit: fn(),
+  onVisitEdit: fn(),
   onProfileCancel: fn(),
   onProfileEdit: fn(),
   onProfileReview: fn(),

@@ -1,6 +1,7 @@
 "use client"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 import {
+  lastNotificationMember,
   nextNotificationExpiry,
   notificationRetryAt,
   visibleNotificationItems,
@@ -16,7 +17,8 @@ import {
 
 const transientErrors = ["SERVICE_UNAVAILABLE", "SERVICE_TIMEOUT", "RATE_LIMITED"] as const
 const accessErrors = ["UNAUTHENTICATED", "CLINIC_ACCESS_DENIED", "CONTENT_ACCESS_DENIED"] as const
-const retryDelays = [5_000, 10_000, 20_000, 30_000] as const
+const retryDelays = [5_000, 10_000, 20_000] as const
+const maximumRetryDelay = 30_000
 const isTransient = (error: string) => transientErrors.some((value) => value === error)
 const isAccessLoss = (error: string) => accessErrors.some((value) => value === error)
 
@@ -186,7 +188,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
       loadedExtent = {
         view: previous.view,
         presentationId: tail.presentationId,
-        occurredAt: tail.members.at(-1)!.occurredAt,
+        occurredAt: lastNotificationMember(tail).occurredAt,
       }
     }
     previousPrincipal = principalId
@@ -247,7 +249,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
         : []
     const tail = previousItems.at(-1)
     const previousTail = tail
-      ? { presentationId: tail.presentationId, occurredAt: tail.members.at(-1)!.occurredAt }
+      ? { presentationId: tail.presentationId, occurredAt: lastNotificationMember(tail).occurredAt }
       : loadedExtent?.view === activeView
         ? loadedExtent
         : undefined
@@ -291,7 +293,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
           const tail = items.at(-1)
           if (
             items.some((item) => item.presentationId === previousTail.presentationId) ||
-            (tail && tail.members.at(-1)!.occurredAt < previousTail.occurredAt)
+            (tail && lastNotificationMember(tail).occurredAt < previousTail.occurredAt)
           )
             break
           if (cursors.has(cursor)) return { ok: false as const, error: "CONTRACT_INCOMPATIBLE" as const }
@@ -356,7 +358,7 @@ function createNotificationCenterStore(initialState: NotificationLoadState, init
               setFeed({ view: activeView, state: unavailable })
             setCountState((current) => (current.status === "ready" ? current : unavailable))
             if (isTransient(error)) {
-              const delay = retryDelays[Math.min(failures, retryDelays.length - 1)]
+              const delay = retryDelays[failures] ?? maximumRetryDelay
               failures += 1
               const throttledUntil = notificationRetryAt(result.retryAfter, Date.now()) ?? 0
               const next = Math.max(Date.now() + delay, throttledUntil)

@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  handlePairChange,
   handleDoctorCreate,
   handleDoctorImageReplace,
   handleDoctorImageRead,
   handleDoctorSpecialtyCreate,
+  handleDoctorTreatmentAssignment,
   handleDoctorUpdate,
 } from "@/features/clinic-dashboard/clinic-profile/server/public"
 import type { DoctorProfileProviderFactory } from "@/features/clinic-dashboard/clinic-profile/server/doctor-profile-provider"
@@ -12,6 +14,8 @@ import { createCsrfToken } from "@/lib/security/csrf"
 import { CLINIC_DASHBOARD_CSRF_HEADER } from "@/lib/security/csrf-contract"
 
 const providerMocks = vi.hoisted(() => ({
+  changePair: vi.fn(),
+  assignTreatments: vi.fn(),
   createDoctor: vi.fn(),
   createSpecialty: vi.fn(),
   loadDirectory: vi.fn(),
@@ -93,6 +97,28 @@ function expectPrivate(response: Response) {
 }
 
 describe("Doctor profile mutations", () => {
+  it("protects the pair command and forwards only the confirmed change for the selected clinic", async () => {
+    const path = "/api/dashboard/clinics/controlled-clinic/doctor-treatments/change"
+    const body = { change: { kind: "deactivateDoctor", doctorId: "11" }, confirmation: "a".repeat(64) }
+    const denied = jsonRequest(path, body)
+    denied.headers.delete(CLINIC_DASHBOARD_CSRF_HEADER)
+    expect((await handlePairChange(denied, createProvider)).status).toBe(403)
+    expect(
+      (await handlePairChange(jsonRequest(path.replace("controlled-clinic", "other"), body), createProvider))
+        .status,
+    ).toBe(403)
+    expect(
+      (await handlePairChange(jsonRequest(path, { ...body, affected: [] }), createProvider)).status,
+    ).toBe(400)
+    expect(providerMocks.changePair).not.toHaveBeenCalled()
+    const refusal = { code: "PAIR_CONFIRMATION_STALE", preview: { revision: "b".repeat(64), affected: [] } }
+    providerMocks.changePair.mockResolvedValue({ ok: true, value: refusal })
+    const response = await handlePairChange(jsonRequest(path, body), createProvider)
+    expectPrivate(response)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual(refusal)
+    expect(providerMocks.changePair).toHaveBeenCalledWith(body)
+  })
   it("serves exact doctor image bytes through a versioned private scoped read", async () => {
     providerMocks.loadImage.mockResolvedValue({
       ok: true,
@@ -159,6 +185,33 @@ describe("Doctor profile mutations", () => {
   afterEach(() => {
     vi.clearAllMocks()
     vi.unstubAllEnvs()
+  })
+
+  it("binds add-only assignments to the route and rejects an untrusted request before writing", async () => {
+    const path = "/api/dashboard/clinics/controlled-clinic/doctors/doctor-1/treatments"
+    const assignments = [{ offeringId: "offer-1", specializationLevel: "general_practice" }]
+    const saved = [{ ...assignments[0], id: "link-1" }]
+    providerMocks.assignTreatments.mockResolvedValue({ ok: true, value: saved })
+    for (const [request, status] of [
+      [jsonRequest(path, { assignments, doctorId: "doctor-2" }), 400],
+      [jsonRequest(path, { assignments: [] }), 400],
+      [jsonRequest(path + "?clinicId=foreign", { assignments }), 400],
+      [jsonRequest(path, { assignments: [{ offeringId: "offer-1" }] }), 400],
+      [new NextRequest("http://localhost:3000" + path, { method: "POST" }), 403],
+    ] as const) {
+      const response = await handleDoctorTreatmentAssignment(request, "doctor-1", createProvider)
+      expect(response.status).toBe(status)
+      expectPrivate(response)
+    }
+    expect(providerMocks.assignTreatments).not.toHaveBeenCalled()
+    const response = await handleDoctorTreatmentAssignment(
+      jsonRequest(path, { assignments }),
+      "doctor-1",
+      createProvider,
+    )
+    expectPrivate(response)
+    expect(await response.json()).toEqual(saved)
+    expect(providerMocks.assignTreatments).toHaveBeenCalledWith("doctor-1", assignments)
   })
 
   it("creates a doctor through the request-scoped clinic provider", async () => {
@@ -294,4 +347,60 @@ describe("Doctor profile mutations", () => {
     expect(invalidUpstreamInput.status).toBe(400)
     await expect(invalidUpstreamInput.json()).resolves.toEqual({ code: "INVALID_INPUT" })
   })
+
+  it("refuses assignment and pair changes for the authenticated clinic with view capabilities only", async () => {
+    const bootstrap = await import("@/features/clinic-dashboard/auth/server/payload-bootstrap")
+    const source = vi.spyOn(bootstrap, "fetchClinicDashboardBootstrap").mockResolvedValue({
+      status: "approved",
+      context: {
+        schemaVersion: "clinic-scope-v1",
+        principal: {
+          id: "controlled-clinic-staff",
+          displayName: "Alex Morgan",
+          email: "clinic-staff@example.com",
+        },
+        status: "approved",
+        clinics: [
+          {
+            id: "controlled-clinic",
+            name: "Controlled Clinic",
+            capabilities: ["clinic-profile:view", "clinic-treatments:view"],
+          },
+        ],
+      },
+    })
+    try {
+      const base = "/api/dashboard/clinics/controlled-clinic/"
+      const assignment = await handleDoctorTreatmentAssignment(
+        jsonRequest(base + "doctors/doctor-1/treatments", {
+          assignments: [{ offeringId: "offer-1", specializationLevel: "specialist" }],
+        }),
+        "doctor-1",
+        createProvider,
+      )
+      const change = await handlePairChange(
+        jsonRequest(base + "doctor-treatments/change", {
+          change: { kind: "deactivateDoctor", doctorId: "doctor-1" },
+        }),
+        createProvider,
+      )
+      for (const response of [assignment, change]) {
+        expect(response.status).toBe(403)
+        expectPrivate(response)
+      }
+      expect(source).toHaveBeenCalledTimes(2)
+      expect(createProvider).not.toHaveBeenCalled()
+    } finally {
+      source.mockRestore()
+    }
+  })
+})
+
+it("accepts the authenticated clinic identifier alphabet in assignment and pair responses", async () => {
+  const { doctorTreatmentSnapshot, pairApplied } =
+    await import("@/features/clinic-dashboard/clinic-profile/model/doctor-treatment-contract")
+  const clinicId = "clinic.region~2"
+  expect(doctorTreatmentSnapshot.safeParse({ clinicId, assignments: [] }).success).toBe(true)
+  expect(pairApplied.safeParse({ clinicId, status: "applied" }).success).toBe(true)
+  expect(pairApplied.safeParse({ clinicId: "a".repeat(101), status: "applied" }).success).toBe(false)
 })

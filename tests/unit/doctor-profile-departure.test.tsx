@@ -102,4 +102,30 @@ describe("Doctor editor protected departure", () => {
     })
     expect(save).not.toHaveBeenCalled()
   })
+
+  it("returns to the first invalid input when saving before a clinic switch", () => {
+    let request: ((continuation: () => void) => unknown) | null = null
+    const save = vi.fn()
+    render(
+      <DoctorProfileDialog
+        open
+        initialDoctor={doctorDirectoryFixture.doctors[0]}
+        medicalSpecialties={doctorDirectoryFixture.medicalSpecialties}
+        onOpenChange={vi.fn()}
+        onSave={save}
+        onNavigationRequestChange={(value) => {
+          request = value
+        }}
+      />,
+    )
+    const field = screen.getByLabelText("First name")
+    fireEvent.change(field, { target: { value: "" } })
+    act(() => {
+      request?.(() => undefined)
+    })
+    fireEvent.click(screen.getByText("Save and continue"))
+    expect(document.activeElement).toBe(field)
+    expect(screen.queryByText("Save and continue")).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+  })
 })

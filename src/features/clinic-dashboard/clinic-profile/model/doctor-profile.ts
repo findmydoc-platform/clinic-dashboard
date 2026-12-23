@@ -1,3 +1,5 @@
+import type { ClinicTreatmentOffering } from "./clinic-treatment"
+
 export const doctorTitleValues = ["dr", "specialist", "surgeon", "assoc_prof", "prof_dr"] as const
 
 export const doctorGenderValues = ["female", "male"] as const
@@ -54,6 +56,20 @@ export type DoctorSpecialtyAssignment = Readonly<{
   specializationLevel: DoctorSpecializationLevel
 }>
 
+export const doctorTreatmentLevels = ["general_practice", "specialist", "sub_specialist"] as const
+export const doctorTreatmentBatchLimit = 100
+
+export type DoctorTreatmentInput = Readonly<{
+  offeringId: string
+  specializationLevel: (typeof doctorTreatmentLevels)[number]
+}>
+
+export type DoctorTreatmentAssignment = DoctorTreatmentInput & Readonly<{ id: string }>
+
+export type DoctorTreatmentOptions =
+  | Readonly<{ status: "ready"; canAssign: boolean; offerings: readonly ClinicTreatmentOffering[] }>
+  | Readonly<{ status: "temporarily-unavailable" }>
+
 export type DoctorProfile = Readonly<{
   active: boolean
   biography?: string
@@ -66,6 +82,7 @@ export type DoctorProfile = Readonly<{
   lastName: string
   qualifications: readonly string[]
   specialties: readonly DoctorSpecialtyAssignment[]
+  treatments?: readonly DoctorTreatmentAssignment[]
   title?: DoctorTitle
 }>
 
@@ -79,6 +96,7 @@ export type MedicalSpecialtyOption = Readonly<{
 export type DoctorDirectoryReadySnapshot = Readonly<{
   doctors: readonly DoctorProfile[]
   medicalSpecialties: readonly MedicalSpecialtyOption[]
+  treatmentAssignmentStatus?: "ready" | "temporarily-unavailable"
   status: "ready"
 }>
 
@@ -89,6 +107,13 @@ export type DoctorDirectorySnapshot =
       medicalSpecialties: readonly []
       status: "temporarily-unavailable"
     }>
+
+export function assignedDoctors(directory: DoctorDirectorySnapshot, offeringId: string) {
+  if (directory.status !== "ready" || directory.treatmentAssignmentStatus !== "ready") return undefined
+  return directory.doctors.filter((doctor) =>
+    doctor.treatments?.some((assignment) => assignment.offeringId === offeringId),
+  )
+}
 
 export type DoctorProfileFields = Readonly<{
   biography?: string

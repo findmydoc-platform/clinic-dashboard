@@ -11,6 +11,7 @@ import {
   clinicDashboardDemoLocations,
   clinicDashboardDemoOrganization,
   clinicDashboardDemoTreatmentCatalogue,
+  clinicDashboardDemoTreatments,
 } from "./organization"
 import type { ClinicDashboardWorkspaceInput } from "../workspace/model/workspace-input"
 import { assertClinicDashboardNotificationTargets } from "../workspace/model/notifications"
@@ -56,21 +57,21 @@ export function buildClinicDashboardDemoWorkspaceInput(): ClinicDashboardWorkspa
           id: "demo-offering-hair-transplant",
           price: 3900,
           revision: "2026-08-01T08:00:00.000Z",
-          treatment: clinicDashboardDemoTreatmentCatalogue[3],
+          treatment: clinicDashboardDemoTreatments.hairTransplant,
         },
         {
           active: false,
           id: "demo-offering-dermatology-consultation",
           price: 150,
           revision: "2026-08-01T08:00:00.000Z",
-          treatment: clinicDashboardDemoTreatmentCatalogue[4],
+          treatment: clinicDashboardDemoTreatments.dermatologyConsultation,
         },
         {
           active: true,
           id: "demo-offering-skin-analysis",
           price: 0,
           revision: "2026-08-01T08:00:00.000Z",
-          treatment: clinicDashboardDemoTreatmentCatalogue[2],
+          treatment: clinicDashboardDemoTreatments.skinAnalysis,
         },
       ],
       status: "ready",

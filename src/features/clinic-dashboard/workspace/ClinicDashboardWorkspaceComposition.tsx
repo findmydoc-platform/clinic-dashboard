@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useId, useMemo, useRef, useState } from "react"
+import { startTransition, useCallback, useId, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   createClinicDashboardLoginPath,
@@ -184,7 +184,12 @@ export function ClinicDashboardWorkspaceComposition({
   workspaceInput,
 }: ClinicDashboardWorkspaceCompositionProps) {
   const doctorClinicSelectId = useId()
-  const [doctorDirectoryProjection, setDoctorDirectoryProjection] = useState<DoctorDirectorySnapshot>()
+  const [doctorProjection, setDoctorDirectoryProjection] = useState<{
+    source: DoctorDirectorySnapshot
+    value: DoctorDirectorySnapshot
+  }>()
+  const doctorDirectoryProjection =
+    doctorProjection?.source === workspaceInput.doctorDirectory ? doctorProjection.value : undefined
   const [galleryProjection, setGalleryProjection] = useState<ClinicGallerySnapshot>()
   const [hasUnsavedInquiryDrafts, setHasUnsavedInquiryDrafts] = useState(false)
   const [inquiryUnreadCount, setInquiryUnreadCount] = useState(
@@ -826,10 +831,19 @@ export function ClinicDashboardWorkspaceComposition({
             onSourceRefresh()
           }}
           onGalleryNavigationRequestChange={setGalleryRequest}
+          onPairApplied={() =>
+            startTransition(() => {
+              setDoctorDirectoryProjection(undefined)
+              onSourceRefresh()
+            })
+          }
           onDoctorsChange={(doctors) => {
             const source = doctorDirectoryProjection ?? workspaceInput.doctorDirectory
             if (source.status !== "ready") return
-            setDoctorDirectoryProjection({ ...source, doctors })
+            setDoctorDirectoryProjection({
+              source: workspaceInput.doctorDirectory,
+              value: { ...source, doctors },
+            })
           }}
           onSourceProfileChanged={onSourceRefresh}
           onTreatmentSaved={onSourceRefresh}

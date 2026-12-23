@@ -116,6 +116,7 @@ function fieldsFromDraftInput(input: ClinicProfileDraftInput): ClinicProfileSour
     name: input.name,
     openingHours: input.openingHours,
     supportedLanguages: [...input.supportedLanguages],
+    visitInformation: structuredClone(input.visitInformation),
   }
 }
 
@@ -213,7 +214,10 @@ export function createControlledClinicProfileProvider(
         return { error: "conflict", ok: false }
       }
 
-      const fields = fieldsFromDraftInput(input.draft)
+      const fields = fieldsFromDraftInput({
+        ...input.draft,
+        visitInformation: input.draft.visitInformation ?? state.persistentDraft.visitInformation,
+      })
       if (!fields) return { error: "invalid-input", ok: false }
 
       state.persistentDraft = {
