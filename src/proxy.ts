@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server"
 import { NextResponse } from "next/server"
 import {
   createClinicDashboardLoginPathForRequest,
-  createProxySupabaseClient,
   hasControlledSession,
+  verifyProxySession,
 } from "@/features/clinic-dashboard/auth/server/public"
 import { validateEnvironment } from "@/lib/env"
 import { createCsrfToken, isValidCsrfToken, setCsrfCookie } from "@/lib/security/csrf"
@@ -47,19 +47,16 @@ export async function proxy(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/api/") &&
     ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)
   let hasSession = controlledSession
+  let verificationUnavailable = false
   let response: NextResponse
 
   if (controlledSession || routeOwnsMutationSession) {
     response = NextResponse.next({ request })
   } else {
-    const proxyClient = createProxySupabaseClient(request)
-    try {
-      const { data, error } = await proxyClient.client.auth.getClaims()
-      hasSession = !error && Boolean(data?.claims?.sub)
-    } catch {
-      hasSession = false
-    }
-    response = proxyClient.getResponse()
+    const session = await verifyProxySession(request)
+    hasSession = session.status === "authenticated"
+    verificationUnavailable = session.status === "temporarily-unavailable"
+    response = session.response
   }
 
   response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
@@ -75,6 +72,12 @@ export async function proxy(request: NextRequest) {
   }
 
   if (hasSession) return response
+
+  if (verificationUnavailable) {
+    if (request.nextUrl.pathname === "/access") return response
+    const retryUrl = new URL("/access?state=temporarily-unavailable", request.nextUrl.origin)
+    return copyResponseState(response, NextResponse.redirect(retryUrl))
+  }
 
   const loginPath = createClinicDashboardLoginPathForRequest(
     request.nextUrl.pathname,

@@ -125,6 +125,7 @@ describe("bootstrap session refresh", () => {
   it.each([
     [403, "CLINIC_DASHBOARD_ACCESS_DENIED", "denied"],
     [503, "CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE", "temporarily-unavailable"],
+    [503, "DATABASE_TEMPORARILY_UNAVAILABLE", "temporarily-unavailable"],
   ] as const)("preserves the session for Payload %s", async (status, code, expectedStatus) => {
     vi.stubGlobal(
       "fetch",
@@ -138,13 +139,42 @@ describe("bootstrap session refresh", () => {
     expect(client.auth.signOut).not.toHaveBeenCalled()
   })
 
-  it("clears the local session when refresh fails", async () => {
+  it.each(["refresh error", "refresh rejection", "claims rejection", "session error"])(
+    "keeps the session and blocks access after a %s",
+    async (failure) => {
+      const fetcher = vi.fn(async () => response(401, "CLINIC_DASHBOARD_UNAUTHORIZED"))
+      vi.stubGlobal("fetch", fetcher)
+      const client = createClient()
+      const error = new Error("unavailable")
+      if (failure === "refresh error") {
+        client.auth.refreshSession.mockResolvedValueOnce({ data: { session: null }, error })
+      } else if (failure === "refresh rejection") {
+        client.auth.refreshSession.mockRejectedValueOnce(error)
+      } else if (failure === "claims rejection") {
+        client.auth.refreshSession.mockImplementationOnce(async () => {
+          client.auth.getClaims.mockRejectedValueOnce(error)
+          return { data: { session: {} }, error: null }
+        })
+      } else {
+        client.auth.getSession.mockResolvedValue({ data: { session: null }, error })
+      }
+
+      await expect(resolveMutableClinicDashboardAccess(client as never)).resolves.toEqual({
+        status: "temporarily-unavailable",
+      })
+      expect(client.auth.refreshSession).toHaveBeenCalledOnce()
+      expect(fetcher).toHaveBeenCalledOnce()
+      expect(client.auth.signOut).not.toHaveBeenCalled()
+    },
+  )
+
+  it("clears the local session for an invalid refresh token", async () => {
     const fetcher = vi.fn(async () => response(401, "CLINIC_DASHBOARD_UNAUTHORIZED"))
     vi.stubGlobal("fetch", fetcher)
     const client = createClient()
     client.auth.refreshSession.mockResolvedValueOnce({
       data: { session: null },
-      error: new Error("refresh failed"),
+      error: Object.assign(new Error("refresh failed"), { code: "refresh_token_not_found" }),
     })
 
     await expect(resolveMutableClinicDashboardAccess(client as never)).resolves.toEqual({

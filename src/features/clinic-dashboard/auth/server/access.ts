@@ -5,7 +5,12 @@ import { cookies } from "next/headers"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { ClinicDashboardAccessResult } from "../model/auth"
 import { fetchClinicDashboardBootstrap } from "./payload-bootstrap"
-import { getClinicDashboardSession, readVerifiedSupabaseSession, type VerifiedClinicSession } from "./session"
+import {
+  getClinicDashboardSession,
+  isInvalidSessionError,
+  readVerifiedSupabaseSession,
+  type VerifiedClinicSession,
+} from "./session"
 
 export async function resolveAccessForSession(
   session: VerifiedClinicSession | undefined,
@@ -20,7 +25,12 @@ export async function resolveAccessForSession(
 export const getClinicDashboardAccess = cache(
   async (): Promise<ClinicDashboardAccessResult | Readonly<{ status: "recovery-required" }>> => {
     const cookieStore = await cookies()
-    const session = await getClinicDashboardSession(cookieStore)
+    let session
+    try {
+      session = await getClinicDashboardSession(cookieStore, "propagate")
+    } catch (error) {
+      return { status: isInvalidSessionError(error) ? "unauthenticated" : "temporarily-unavailable" }
+    }
     if (!session) return { status: "unauthenticated" }
     if (!session.isClinicAccount) return { status: "unauthorized" }
     const access = await fetchClinicDashboardBootstrap(session.accessToken)
@@ -41,7 +51,12 @@ export const getClinicDashboardAccessToken = cache(async () => {
 export async function resolveMutableClinicDashboardAccess(
   client: SupabaseClient,
 ): Promise<ClinicDashboardAccessResult> {
-  const session = await readVerifiedSupabaseSession(client)
+  let session
+  try {
+    session = await readVerifiedSupabaseSession(client, "propagate")
+  } catch (error) {
+    return { status: isInvalidSessionError(error) ? "unauthenticated" : "temporarily-unavailable" }
+  }
   if (!session) return { status: "unauthenticated" }
   if (!session.isClinicAccount) return { status: "unauthorized" }
 
@@ -54,13 +69,15 @@ export async function resolveMutableClinicDashboardAccess(
 export async function refreshClinicDashboardAccess(
   client: SupabaseClient,
 ): Promise<ClinicDashboardAccessResult> {
-  const { error } = await client.auth.refreshSession()
-  if (error) {
-    await client.auth.signOut({ scope: "local" }).catch(() => undefined)
-    return { status: "unauthenticated" }
+  let session
+  try {
+    const { error } = await client.auth.refreshSession()
+    if (error) throw error
+    session = await readVerifiedSupabaseSession(client, "propagate")
+  } catch (error) {
+    if (!isInvalidSessionError(error)) return { status: "temporarily-unavailable" }
   }
 
-  const session = await readVerifiedSupabaseSession(client)
   if (!session) {
     await client.auth.signOut({ scope: "local" }).catch(() => undefined)
     return { status: "unauthenticated" }

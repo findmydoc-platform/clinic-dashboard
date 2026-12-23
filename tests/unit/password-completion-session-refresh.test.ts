@@ -55,7 +55,7 @@ function fixture(
         return Response.json(user)
       if (url.pathname.endsWith("/logout")) return new Response(null, { status: 204 })
     }
-    if (url.origin === "https://website.synthetic.invalid" && url.pathname.endsWith("/completeAction")) {
+    if (url.origin === "https://preview.findmydoc.eu" && url.pathname.endsWith("/completeAction")) {
       const body = JSON.parse(init!.body as string)
       expect(body.accessToken).toBe(renewedToken)
       completions++
@@ -106,7 +106,7 @@ describe("password completion through the session proxy", () => {
     vi.stubEnv("CSRF_SIGNING_SECRET", randomBytes(32).toString("hex"))
     vi.stubEnv("DASHBOARD_ORIGIN", origin)
     vi.stubEnv("EXPECTED_SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
-    vi.stubEnv("PAYLOAD_API_URL", "https://website.synthetic.invalid")
+    vi.stubEnv("PAYLOAD_API_URL", "https://preview.findmydoc.eu")
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "offline-public-key")
     vi.stubEnv("SUPABASE_URL", "https://abcdefghijklmnopqrst.supabase.co")
     vi.stubEnv(

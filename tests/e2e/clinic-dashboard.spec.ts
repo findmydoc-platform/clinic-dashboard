@@ -1237,6 +1237,10 @@ test("maps expired sessions, access denial, and outages without leaking clinic d
   await page.goto("/")
   await expect(page).toHaveURL(/\/access\?state=temporarily-unavailable$/)
   await expect(page.getByRole("heading", { name: "Service temporarily unavailable" })).toBeVisible()
+  await expect(page.getByText("Controlled Clinic")).toHaveCount(0)
+  await context.clearCookies({ name: "clinic_dashboard_controlled_access_state" })
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible()
 
   await context.clearCookies({ name: "clinic_dashboard_controlled_session" })
   await page.goto("/")

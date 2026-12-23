@@ -1,10 +1,10 @@
 import "server-only"
 
 import type { SupabaseClient } from "@supabase/supabase-js"
-import type { NextResponse } from "next/server"
+import type { NextRequest, NextResponse } from "next/server"
 import { isControlledAuthTestMode, isLocalInquiryAcceptanceMode } from "@/lib/env"
 import { withControlledProfileScenario } from "../../controlled-profile-scenario"
-import { createReadOnlySupabaseClient } from "./supabase-client"
+import { createProxySupabaseClient, createReadOnlySupabaseClient } from "./supabase-client"
 
 const CONTROLLED_SESSION_COOKIE = "clinic_dashboard_controlled_session"
 const CONTROLLED_SESSION_VALUE = "controlled-clinic-staff"
@@ -29,17 +29,51 @@ function readUserType(claims: Record<string, unknown>) {
   return typeof appMetadata.user_type === "string" ? appMetadata.user_type : undefined
 }
 
+const invalidSessionCodes = new Set([
+  "bad_jwt",
+  "invalid_jwt",
+  "session_expired",
+  "session_not_found",
+  "refresh_token_not_found",
+  "refresh_token_already_used",
+  "user_banned",
+  "user_not_found",
+])
+
+export function isInvalidSessionError(error: unknown) {
+  if (!error || typeof error !== "object") return false
+  if ("name" in error && error.name === "AuthSessionMissingError") return true
+  return "code" in error && typeof error.code === "string" && invalidSessionCodes.has(error.code)
+}
+
+export async function verifyProxySession(request: NextRequest) {
+  const proxy = createProxySupabaseClient(request)
+  let status: "authenticated" | "unauthenticated" | "temporarily-unavailable"
+  try {
+    const { data, error } = await proxy.client.auth.getClaims()
+    if (error) throw error
+    status = data?.claims?.sub ? "authenticated" : "unauthenticated"
+  } catch (error) {
+    status =
+      proxy.hasSessionCookie && !isInvalidSessionError(error) ? "temporarily-unavailable" : "unauthenticated"
+  }
+  return { status, response: proxy.getResponse(status === "temporarily-unavailable") }
+}
+
 export async function readVerifiedSupabaseSession(
   client: SupabaseClient,
+  onFailure: "ignore" | "propagate" = "ignore",
 ): Promise<VerifiedClinicSession | undefined> {
   const { data: claimsData, error: claimsError } = await client.auth.getClaims()
+  if (claimsError && onFailure === "propagate" && !isInvalidSessionError(claimsError)) throw claimsError
   const claims = claimsData?.claims as Record<string, unknown> | undefined
   if (claimsError || !claims || typeof claims.sub !== "string" || typeof claims.email !== "string") {
     return undefined
   }
 
   const { data: sessionData, error: sessionError } = await client.auth.getSession()
-  const accessToken = sessionData.session?.access_token
+  if (sessionError && onFailure === "propagate" && !isInvalidSessionError(sessionError)) throw sessionError
+  const accessToken = sessionData?.session?.access_token
   if (sessionError || !accessToken) return undefined
 
   return {
@@ -52,6 +86,7 @@ export async function readVerifiedSupabaseSession(
 
 export async function getClinicDashboardSession(
   cookieSource: CookieSource,
+  onFailure: "ignore" | "propagate" = "ignore",
 ): Promise<VerifiedClinicSession | undefined> {
   if (isControlledAuthTestMode()) {
     return cookieSource.get(CONTROLLED_SESSION_COOKIE)?.value === CONTROLLED_SESSION_VALUE
@@ -79,7 +114,7 @@ export async function getClinicDashboardSession(
       : undefined
   }
 
-  return readVerifiedSupabaseSession(createReadOnlySupabaseClient(cookieSource))
+  return readVerifiedSupabaseSession(createReadOnlySupabaseClient(cookieSource), onFailure)
 }
 
 export function setControlledSessionCookie(response: NextResponse) {

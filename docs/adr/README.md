@@ -17,6 +17,7 @@ Treat any revisit or update wording inside a closed ADR as a trigger for a succe
 - [ADR 0001: Design Source Synchronization](0001-design-sync.md)
 - [ADR 0002: Feature-First Atomic Frontend Architecture](0002-feature-first-atomic-architecture.md)
 - [ADR 0003: Domain Data Provider Composition](0003-domain-data-provider-composition.md)
+- [ADR 0004: Provider scope and controlled test state](0004-provider-scope-and-test-state.md) (proposed partial successor to ADR 0003)
 
 ## Primary Sources
 

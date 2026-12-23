@@ -176,6 +176,7 @@ describe("Payload clinic bootstrap", () => {
     [401, "CLINIC_DASHBOARD_UNAUTHORIZED", "unauthorized"],
     [403, "CLINIC_DASHBOARD_ACCESS_DENIED", "denied"],
     [503, "CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE", "temporarily-unavailable"],
+    [503, "DATABASE_TEMPORARILY_UNAVAILABLE", "temporarily-unavailable"],
   ] as const)("maps %s with its exact code", async (status, code, expectedStatus) => {
     const fetcher = vi.fn(async () => jsonResponse({ error: { code } }, status))
     await expect(fetchClinicDashboardBootstrap("access-token", fetcher as typeof fetch)).resolves.toEqual({

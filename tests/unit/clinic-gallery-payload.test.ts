@@ -77,14 +77,25 @@ describe("Clinic gallery Payload adapter", () => {
     )
   })
 
+  it("rejects a foreign local provider before transmitting the bearer token", () => {
+    vi.stubEnv("PAYLOAD_API_URL", "https://unrelated.example")
+    const fetcher = vi.fn<typeof fetch>()
+    const provider = createPayloadClinicGalleryProvider("access-token", "clinic-1", fetcher)
+    expect(() => provider.loadGallery()).toThrow()
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
   it.each([
     ["https://preview.findmydoc.eu", "synthetic-target-bypass"],
     ["https://findmydoc.eu", null],
-    ["https://unrelated.example", null],
   ])(
     "loads the focused gallery contract with deployment access confined to Preview, target %s",
     async (origin, bypass) => {
       vi.stubEnv("PAYLOAD_API_URL", origin)
+      if (origin === "https://findmydoc.eu") {
+        vi.stubEnv("VERCEL_ENV", "production")
+        vi.stubEnv("DASHBOARD_ORIGIN", "https://clinics.findmydoc.eu")
+      }
       vi.stubEnv("VERCEL", "1")
       vi.stubEnv("VERCEL_OIDC_TOKEN", "synthetic-stale-build-token")
       vi.stubEnv("WEBSITE_PREVIEW_PROTECTION_BYPASS", "synthetic-target-bypass")

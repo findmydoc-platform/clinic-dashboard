@@ -22,6 +22,13 @@ describe("environment contract", () => {
     expect(validateEnvironment(baseEnvironment)).toMatchObject(baseEnvironment)
   })
 
+  it.each(["https://example.org", "https://findmydoc.eu", "https://preview.findmydoc.eu/api"])(
+    "rejects the local Payload target %s before the application can send a token",
+    (PAYLOAD_API_URL) => {
+      expect(() => validateEnvironment({ ...baseEnvironment, PAYLOAD_API_URL })).toThrow(/PAYLOAD_API_URL/)
+    },
+  )
+
   it("allows controlled auth only outside deployed environments", () => {
     expect(
       validateEnvironment({

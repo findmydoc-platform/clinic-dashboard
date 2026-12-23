@@ -1,13 +1,18 @@
+import { AuthInvalidJwtError } from "@supabase/supabase-js"
 import { NextRequest } from "next/server"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ createServerClient: vi.fn(), cookies: vi.fn() }))
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createServerClient }))
 vi.mock("next/headers", () => ({ cookies: mocks.cookies }))
 
+import AccessPage from "@/app/access/page"
 import { POST } from "@/app/api/auth/session/recover/route"
+import { GET } from "@/app/api/dashboard/bootstrap/route"
 import { getClinicDashboardAccess } from "@/features/clinic-dashboard/auth/server/public"
 import { createCsrfToken } from "@/lib/security/csrf"
+import { proxy } from "@/proxy"
 
 const origin = "http://localhost:3000"
 function request(next = "/?inquiry=inquiry-1", mode = "refresh", attempt = "") {
@@ -66,7 +71,13 @@ function bootstrap(status = 200) {
   )
 }
 
-function installClient({ refreshFails = false, losesSession = false } = {}) {
+function installClient({
+  refreshFails = false,
+  losesSession = false,
+  unavailable = false,
+  verificationFails = false,
+  invalidJwt = false,
+} = {}) {
   let token = "old-token"
   const auth = {
     getClaims: vi.fn(async () => ({
@@ -81,9 +92,20 @@ function installClient({ refreshFails = false, losesSession = false } = {}) {
   }
   mocks.createServerClient.mockImplementation((_url, _key, options) => {
     auth.refreshSession.mockImplementation(async () => {
-      if (refreshFails) return { error: new Error("invalid refresh") }
+      if (refreshFails) return { error: { code: "refresh_token_not_found" } }
+      if (unavailable) {
+        options.cookies.setAll([{ name: "clinic-dashboard-auth", value: "", options: { maxAge: 0 } }], {})
+        return { error: { status: 503 } }
+      }
       token = "new-token"
+      if (invalidJwt) {
+        auth.getClaims.mockResolvedValue({
+          data: null,
+          error: new AuthInvalidJwtError("invalid signature"),
+        } as never)
+      }
       if (losesSession) auth.getClaims.mockResolvedValue({ data: { claims: null }, error: null } as never)
+      if (verificationFails) auth.getClaims.mockResolvedValue({ data: null, error: { status: 503 } } as never)
       options.cookies.setAll(
         [
           { name: "clinic-dashboard-auth", value: "new-cookie", options: { domain: "unsafe.example" } },
@@ -134,6 +156,87 @@ describe("initial-read session recovery", () => {
     expect(auth.signOut).not.toHaveBeenCalled()
   })
 
+  it("keeps the browser session when the provider queues deletion during a temporary failure", async () => {
+    const auth = installClient({ unavailable: true })
+    const response = await POST(request())
+    expect(response.status).toBe(303)
+    expect(response.headers.get("location")).toBe(`${origin}/access?state=temporarily-unavailable`)
+    expect(response.cookies.get("clinic-dashboard-auth")).toBeUndefined()
+    expect(response.cookies.get("clinic-dashboard-auth.0")).toBeUndefined()
+    expect(auth.signOut).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("keeps the original cookies on a private bootstrap GET when the only refresh fails temporarily", async () => {
+    const auth = installClient({ unavailable: true })
+    vi.mocked(fetch).mockResolvedValueOnce(bootstrap(401))
+    const response = await GET(
+      new NextRequest(`${origin}/api/dashboard/bootstrap`, {
+        headers: { cookie: "clinic-dashboard-auth=old; clinic-dashboard-auth.0=old-chunk" },
+      }),
+    )
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get("cache-control")).toBe("private, no-store")
+    expect(response.headers.get("vary")).toBe("Cookie")
+    expect(await response.json()).toEqual({ code: "CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE" })
+    expect(response.cookies.get("clinic-dashboard-auth")).toBeUndefined()
+    expect(response.cookies.get("clinic-dashboard-auth.0")).toBeUndefined()
+    expect(auth.refreshSession).toHaveBeenCalledOnce()
+    expect(auth.signOut).not.toHaveBeenCalled()
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it.each(["proxy and page", "page only"])(
+    "offers a retry after the recovery redirect when verification fails on the %s",
+    async (failure) => {
+      const auth = installClient({ unavailable: true })
+      const recovery = request()
+      const response = await POST(recovery)
+      const next = new NextRequest(response.headers.get("location")!, {
+        headers: { cookie: recovery.headers.get("cookie")! },
+      })
+      if (failure === "proxy and page") {
+        mocks.createServerClient.mockImplementationOnce((_url, _key, options) => ({
+          auth: {
+            getClaims: async () => {
+              options.cookies.setAll(
+                [{ name: "clinic-dashboard-auth", value: "", options: { maxAge: 0 } }],
+                {},
+              )
+              return { data: null, error: { status: 503 } }
+            },
+          },
+        }))
+      }
+
+      const forwarded = await proxy(next)
+      expect(forwarded.headers.get("location")).toBeNull()
+      expect(forwarded.headers.get("cache-control")).toBe("private, no-store")
+      expect(forwarded.cookies.get("clinic-dashboard-auth")).toBeUndefined()
+      expect(next.cookies.get("clinic-dashboard-auth")?.value).toBe("old")
+      mocks.cookies.mockResolvedValue(next.cookies)
+      auth.getClaims.mockResolvedValueOnce({ data: null, error: { status: 503 } } as never)
+      const page = await AccessPage({
+        searchParams: Promise.resolve(Object.fromEntries(next.nextUrl.searchParams)),
+      })
+      expect(renderToStaticMarkup(page)).toContain("Try again")
+      expect(fetch).not.toHaveBeenCalled()
+      expect(auth.signOut).not.toHaveBeenCalled()
+      expect(auth.refreshSession).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("retains rotated cookies and blocks access when verification returns an error", async () => {
+    const auth = installClient({ verificationFails: true })
+    const response = await POST(request())
+    expect(response.headers.get("location")).toBe(`${origin}/access?state=temporarily-unavailable`)
+    expect(response.cookies.get("clinic-dashboard-auth")?.value).toBe("new-cookie")
+    expect(response.cookies.get("clinic_dashboard_csrf")?.value).toBeTruthy()
+    expect(auth.signOut).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it.each(["refresh", "clear"])("clears all auth chunks after rejection in %s mode", async (mode) => {
     const auth = installClient()
     vi.stubGlobal(
@@ -162,7 +265,7 @@ describe("initial-read session recovery", () => {
     expect(response.headers.get("set-cookie")).not.toContain("new-chunk")
   })
 
-  it.each([{ refreshFails: true }, { losesSession: true }])(
+  it.each([{ refreshFails: true }, { losesSession: true }, { invalidJwt: true }])(
     "clears invalid cookies when refresh cannot restore the session: %j",
     async (options) => {
       const auth = installClient(options)

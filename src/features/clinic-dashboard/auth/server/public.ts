@@ -30,11 +30,11 @@ export {
   getClinicDashboardSession,
   hasControlledSession,
   isControlledContactReauthenticationRequired,
+  verifyProxySession,
 } from "./session"
 export {
   resolveClinicDashboardPersonalRouteAccess,
   resolveClinicDashboardMutationAccess,
   resolveClinicDashboardRouteAccess,
 } from "./route-access"
-export { createProxySupabaseClient } from "./supabase-client"
 export { createClinicDashboardLoginPathForRequest } from "../model/auth"
