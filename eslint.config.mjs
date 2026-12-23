@@ -183,6 +183,12 @@ export default defineConfig([
     files: ["**/*.{cts,mts,ts,tsx}"],
     rules: { "@typescript-eslint/no-explicit-any": "error" },
   },
+  {
+    files: ["src/features/clinic-dashboard/messages/{browser,server}/**/*.{ts,tsx}"],
+    ignores: productionIgnores,
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: { "@typescript-eslint/no-unsafe-assignment": "error" },
+  },
   globalIgnores([
     ".next/**",
     "next-env.d.ts",

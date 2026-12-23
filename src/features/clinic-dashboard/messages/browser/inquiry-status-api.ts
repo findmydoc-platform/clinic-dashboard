@@ -217,7 +217,7 @@ async function parseResult<TSchema extends z.ZodTypeAny>(
   schema: TSchema,
 ): Promise<InquiryResult<z.infer<TSchema>>> {
   if (!response) return { error: { code: "service-unavailable" }, ok: false }
-  const body = await response.json().catch(() => null)
+  const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const parsed = errorSchema.safeParse(body)
     return parsed.success
