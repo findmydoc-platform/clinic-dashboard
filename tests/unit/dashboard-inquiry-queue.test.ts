@@ -99,6 +99,40 @@ describe("inquiry queue state", () => {
     expect(hasUnsavedInquiryDrafts(state)).toBe(true)
   })
 
+  it.each([
+    {
+      scenario: "an open inquiry with a bound conversation",
+      detail: createInquiryDetail(),
+      expectedMode: "reply",
+    },
+    {
+      scenario: "a closed inquiry",
+      detail: createInquiryDetail({ lifecycle: "closed" }),
+      expectedMode: "note",
+    },
+    {
+      scenario: "a spam inquiry",
+      detail: createInquiryDetail({ handlingStatus: "spam" }),
+      expectedMode: "note",
+    },
+    {
+      scenario: "a guest inquiry",
+      detail: createInquiryDetail({ conversation: { kind: "guest" } }),
+      expectedMode: "note",
+    },
+    {
+      scenario: "an inquiry with a deleted patient",
+      detail: createInquiryDetail({ conversation: { id: "conversation-1", kind: "deleted-patient" } }),
+      expectedMode: "note",
+    },
+  ])("uses $expectedMode mode for $scenario when the server allows replies", ({ detail, expectedMode }) => {
+    let state = createInquiryQueueState(createInquirySnapshot([detail]))
+    state = inquiryQueueReducer(state, { inquiryId: detail.id, type: "inquiryLoadStarted" })
+    state = inquiryQueueReducer(state, { inquiry: detail, type: "inquiryLoadSucceeded" })
+
+    expect(selectInquiryQueueViewModel(state).activeComposerMode).toBe(expectedMode)
+  })
+
   it("projects safe conflict state immediately and converts a blocked reply only on explicit action", () => {
     const original = createInquiryDetail()
     const current = createInquiryDetail({
