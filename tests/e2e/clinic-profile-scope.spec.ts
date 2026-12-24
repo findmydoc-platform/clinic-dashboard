@@ -30,7 +30,7 @@ async function stableScreenshot(page: Page, name: string) {
         .map((animation) => animation.finished.catch(() => undefined)),
     )
   })
-  await page.screenshot({ path: `output/playwright/231/${name}.png`, fullPage: false })
+  await page.screenshot({ path: `output/playwright/231/${name}.png`, fullPage: false, caret: "initial" })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
 
