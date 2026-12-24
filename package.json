@@ -68,7 +68,7 @@
   "devDependencies": {
     "@eslint-community/eslint-utils": "4.9.1",
     "@eslint/js": "9.39.4",
-    "@playwright/test": "1.61.1",
+    "@playwright/test": "1.66.0",
     "@storybook/addon-a11y": "10.6.3",
     "@storybook/addon-docs": "10.6.3",
     "@storybook/addon-vitest": "10.6.3",
@@ -89,7 +89,7 @@
     "eslint-plugin-storybook": "10.6.3",
     "jsdom": "29.1.1",
     "knip": "6.27.0",
-    "playwright": "1.61.1",
+    "playwright": "1.66.0",
     "postcss": "8.5.23",
     "prettier": "3.9.4",
     "prettier-plugin-tailwindcss": "0.8.0",
