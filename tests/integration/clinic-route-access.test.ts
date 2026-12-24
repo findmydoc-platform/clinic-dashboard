@@ -102,6 +102,21 @@ describe("normal server clinic access through profile reads", () => {
     )
   }
 
+  it("returns temporary unavailability if verification fails after clinic access is approved", async () => {
+    supabase.auth.getClaims
+      .mockResolvedValueOnce({
+        data: {
+          claims: { sub: "staff-1", email: "alex@example.com", app_metadata: { user_type: "clinic" } },
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: new Error("unavailable") })
+    const response = await load()
+    expect(response.status).toBe(503)
+    expect(fetcher).toHaveBeenCalledOnce()
+    expect(createProvider).not.toHaveBeenCalled()
+  })
+
   it("loads the requested authorized clinic with its verified session", async () => {
     const response = await load()
     expect(response.status).toBe(200)
@@ -150,7 +165,7 @@ describe("normal server clinic access through profile reads", () => {
     { status: 403, code: "CLINIC_DASHBOARD_ACCESS_DENIED" },
     { status: 503, code: "CLINIC_DASHBOARD_TEMPORARILY_UNAVAILABLE" },
     { status: 503, code: "DATABASE_TEMPORARILY_UNAVAILABLE" },
-  ])("preserves a bootstrap $status without reading clinic data", async ({ status, code }) => {
+  ])("preserves bootstrap error $code without reading clinic data", async ({ status, code }) => {
     fetcher.mockResolvedValue(
       Response.json({ error: { code } }, { status, headers: privateBootstrapHeaders }),
     )

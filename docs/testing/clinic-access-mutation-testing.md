@@ -1,74 +1,39 @@
-# Focused clinic access mutation testing
+# Focused mutation testing
 
-This pilot implements [issue #105](https://github.com/findmydoc-platform/clinic-dashboard/issues/105).
-It checks whether tests detect changes to clinic selection, operation capabilities, and session requirements
-in `resolveClinicDashboardRouteAccess`.
+Mutation testing checks whether the Dashboard's existing Vitest tests detect changes to registered business rules. It uses the official StrykerJS Vitest runner on Node 24 and pnpm 10. Run `pnpm install --frozen-lockfile` and `pnpm hooks:install` to install dependencies and configure the Git hooks.
 
-## Running a focused check
+## Validate a change
 
-Use Node 24 and pnpm 10. Run `pnpm install --frozen-lockfile` after checking out this branch.
-The [package manifest](../../package.json) pins StrykerJS and the Vitest runner.
+```sh
+pnpm test:mutation:check
+pnpm test:mutation:report
+```
 
-The repeatable clinic-access check is defined as `test:mutation:clinic-access` in `package.json`.
-That script fixes the production-code range and both test files. Running it does not require selecting files
-or copying arguments from this document.
+The check compares the working tree, index, and untracked files with the merge base of `HEAD` and `origin/main`. The pre-push hook uses Git's outgoing commit IDs to compare each outgoing tree with its merge base. A check for an outgoing revision uses that revision's own inputs, even when the working tree has other changes. The outgoing revision needs the same installed dependency lockfile as the working tree to start a new run. Use `--base <ref>` for a branch based elsewhere and `--all` to check every registered target. Both commands accept `--push <revision>` for the outgoing-tree comparison. Fetch `origin/main` if the reference is missing.
 
-Run the setup check first:
+[The registry](../../config/mutation.json) records the source, tests, and named dependencies for each target. Changes to any of these inputs select the target. For a changed executable file in a critical area, register a target, name the file as a dependency of a target that exercises it, or add an exclusion with a reason. Pure type declarations and direct re-exports qualify for automatic exclusion. Changes unrelated to the registry and its inputs produce a skip result. The pre-commit hook and GitHub Actions keep their regular validation steps.
+
+The full check runs the selected tests on unchanged behavior before activating the mutants. It reuses complete Stryker evidence while the source, tests, named dependencies, runner configuration, lockfile, and Node runtime match. Stryker handles incremental runs when the mutation source changes and the other inputs match. Failed baseline tests, tool errors, timeouts, uncovered mutants, incomplete runs, and unresolved survivors block validation. Fix a confirmed test gap in the existing test suite and rerun the check.
+
+## Review evidence
+
+Copy the generated Markdown row from `pnpm test:mutation:report` into the PR's **Validation** section. To replace the existing mutation row in a local PR body file, pass `--pr-body <file>`. Generate the report with the same selection flags as the check. The report command validates saved evidence and prints the outcome or skip reason. Full JSON and HTML reports stay in `coverage/mutation/<target>/`.
+
+Keep recorded decisions in the JSON file named in the target registry, alongside its tests. Use a descriptive entry ID with `kind`, `sourceSha256`, `mutant`, and `reason`. The mutant identifies its line, column, mutator name, and replacement. The failure output prints those fields and the SHA-256 of the current mutation scope. Set `kind` to `equivalent` when the replacement demonstrably preserves behavior. For an explicitly deferred test gap, set `kind` to `deferred` and add an `owner`. Changes to the affected logic invalidate the decision until reassessment. The generated PR row links to current decisions for review.
+
+## Diagnose clinic route access
 
 ```sh
 pnpm test:mutation:clinic-access --dryRunOnly
-```
-
-Run the saved selection with mutation execution:
-
-```sh
 pnpm test:mutation:clinic-access
 ```
 
-A full run first executes the original behavior with mutations inactive. Failing initial tests stop the run
-before mutant execution. A full run that generates no mutants fails rather than reporting a successful pilot.
+The pilot selection is `resolveClinicDashboardRouteAccess`. Its existing unit tests cover clinic selection, independent view and edit rights, upstream failure, and verified sessions. Its integration tests exercise profile reads through the route access resolver, session verification, and the Payload access contract with synthetic provider responses. The tests require no live Supabase or Payload service.
 
-For other focused investigations, the general `pnpm test:mutation` command still requires an explicit
-`--mutate <src-file[:start-end]>` selection and one or more `--testFiles <test-file>` arguments. Paths must be
-relative to the repository root. Glob selection, missing files, test files as mutation targets, and unknown
-options are rejected. Pass literal filenames and quote paths containing shell metacharacters. The command
-encodes dynamic segments and route groups for Stryker while preserving the line range.
+For other investigations, pass a literal production filename and one or more test files. All paths are relative to the repository root. Add `:start-end` to restrict the mutation range and `--dryRunOnly` to check the baseline alone.
 
-The dedicated Node Vitest configuration uses the application's existing aliases and test setup. It does not
-load Storybook or browser projects. The runner is registered explicitly so pnpm's dependency layout does not
-depend on plugin glob discovery. Two workers execute the mutations.
+```sh
+pnpm test:mutation --mutate src/features/clinic-dashboard/auth/server/route-access.ts --testFiles tests/unit/clinic-dashboard-route-access.test.ts
+```
 
-Stryker works in temporary copies under `.stryker-tmp`. Environment files and local Vercel state are excluded
-from those copies. The temporary directory is ignored by Git, TypeScript, and ESLint. HTML and JSON reports
-are written to `coverage/mutation/mutation.html` and `coverage/mutation/mutation.json`, which Git also ignores.
-Each completed mutation run replaces these reports.
-
-There is no default repository-wide selection, mandatory CI step, external report upload, or minimum mutation
-score. Existing unit, integration, Storybook, and Playwright commands retain their behavior. Surviving mutants
-are review candidates, not automatic production defects or merge blockers.
-
-## What the tests exercise
-
-The selected range contains only `resolveClinicDashboardRouteAccess`. Personal notification access is outside
-the mutation scope, even though its existing test shares the unit test file.
-
-The unit cases exercise both the controlled and normal server branches with simulated access and session
-results. They cover independent view and edit rights, foreign and missing clinic targets, path-based targets,
-explicit target precedence, empty clinic sets, selection from several clinics, denial and availability states,
-missing sessions, returned identity and credentials, and response adaptation.
-
-The integration cases call the profile read action through the real route access resolver, access resolver,
-session reader, bootstrap parser, and response adapter. Only the Supabase SDK factory, HTTP transport, and
-profile data provider are simulated. These cases verify an authorized clinic read, foreign-clinic denial,
-missing read rights, an invalid session, and upstream denial or unavailability. Denial must occur before the
-profile provider is created or called.
-
-All identities, tokens, origins, and returned clinic data are synthetic. These tests do not verify deployed
-Supabase or Payload services. Payload remains the authority for clinic assignments and permissions.
-
-## Pilot evidence
-
-The original run exposed a missing negative-path test for an API prefix nested below an unrelated route. The new test
-requires denial in both execution modes. The original run, corrected run, and literal filename checks are recorded in
-[PR #297](https://github.com/findmydoc-platform/clinic-dashboard/pull/297) and the
-[pinned pilot report](https://github.com/findmydoc-platform/clinic-dashboard/blob/378d79fa0e2672a9b794279daa0b19f70a5b34f8/docs/testing/clinic-access-mutation-testing.md#pilot-results).
+Diagnostic results go to `coverage/mutation/mutation.json` and `coverage/mutation/mutation.html`. Run the registered check to generate PR evidence. The [original pilot PR](https://github.com/findmydoc-platform/clinic-dashboard/pull/297) records how mutation testing exposed a missing denial case for a clinic API prefix nested under another route.

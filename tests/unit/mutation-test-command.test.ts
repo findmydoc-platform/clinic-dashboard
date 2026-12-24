@@ -12,7 +12,7 @@ const engine = `
 export class Stryker {
   constructor(options) { this.options = options }
   async runMutationTest() {
-    console.log(JSON.stringify(this.options))
+    console.log(JSON.stringify({ ...this.options, selection: JSON.parse(process.env.FMD_MUTATION_TESTS) }))
     return [{ status: "Killed" }]
   }
 }`
@@ -50,7 +50,7 @@ function runSelection(source: string, range = "") {
     { cwd: root, encoding: "utf8" },
   )
   expect(result.status, result.stderr).toBe(0)
-  const options = JSON.parse(result.stdout) as { mutate: string[]; testFiles: string[] }
+  const options = JSON.parse(result.stdout) as { mutate: string[]; selection: [string, string][] }
   return { options, root, source, test }
 }
 
@@ -84,8 +84,8 @@ describe("focused mutation command file selection", () => {
 
   it("selects a literal test filename rather than a glob character class", () => {
     const { options, root, test } = runSelection("src/lib/security/public-routes.ts")
-    expect(options.testFiles).toHaveLength(1)
-    const matcher = new FileMatcher(path.join(root, options.testFiles[0]!), false)
+    expect(options.selection).toHaveLength(1)
+    const matcher = new FileMatcher(path.join(root, options.selection[0]![1]), false)
     expect(matcher.matches(path.join(root, test))).toBe(true)
     expect(matcher.matches(path.join(root, "tests/unit/c.test.ts"))).toBe(false)
   })
