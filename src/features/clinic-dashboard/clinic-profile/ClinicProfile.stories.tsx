@@ -648,7 +648,7 @@ export const TreatmentEditorGuardsNotificationNavigation: Story = {
   args: { onNavigationRequestChange: fn(), focusTarget: "treatments" },
   play: async ({ args, canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    const input = await body.findByRole("spinbutton", { name: "Price (EUR)" })
+    const input = await body.findByRole("spinbutton", { name: "Price estimate (EUR)" })
     await userEvent.type(input, "375")
     const continuation = fn()
     const cancelled = fn()
