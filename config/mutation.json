@@ -38,6 +38,17 @@
         "src/lib/website-deployment-access.ts"
       ],
       "decisions": "tests/unit/clinic-dashboard-route-access.mutation.json"
+    },
+    "inquiry-reply": {
+      "mutate": "src/features/clinic-dashboard/messages/model/inquiries.ts",
+      "function": "canReplyToInquiry",
+      "tests": ["tests/unit/dashboard-inquiry-queue.test.ts"],
+      "dependencies": [
+        "src/features/clinic-dashboard/messages/model/inquiry-queue.reducer.ts",
+        "src/features/clinic-dashboard/messages/model/inquiry-queue.selectors.ts",
+        "src/features/clinic-dashboard/messages/model/inquiry-workspace.ts",
+        "tests/support/inquiries.ts"
+      ]
     }
   }
 }

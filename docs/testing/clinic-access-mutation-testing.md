@@ -30,6 +30,17 @@ pnpm test:mutation:clinic-access
 
 The pilot selection is `resolveClinicDashboardRouteAccess`. Its existing unit tests cover clinic selection, independent view and edit rights, upstream failure, and verified sessions. Its integration tests exercise profile reads through the route access resolver, session verification, and the Payload access contract with synthetic provider responses. The tests require no live Supabase or Payload service.
 
+## Diagnose inquiry reply eligibility
+
+```sh
+pnpm test:mutation --target inquiry-reply --dryRunOnly
+pnpm test:mutation --target inquiry-reply
+```
+
+The `inquiry-reply` target mutates `canReplyToInquiry` and runs the existing inquiry queue behavior suite. When the server allows a reply, the suite checks that the queue opens the reply composer only for an open, bound inquiry outside spam. It also checks that the queue respects a server denial.
+
+## Diagnose an explicit selection
+
 For other investigations, pass a literal production filename and one or more test files. All paths are relative to the repository root. Add `:start-end` to restrict the mutation range and `--dryRunOnly` to check the baseline alone.
 
 ```sh
