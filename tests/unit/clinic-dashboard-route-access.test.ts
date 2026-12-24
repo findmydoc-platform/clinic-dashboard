@@ -77,8 +77,8 @@ describe.each([
     mocks.isControlledAuthTestMode.mockReturnValue(controlled)
     mocks.createRouteSupabaseClient.mockReturnValue({
       client: {},
-      applyToResponse: (response: NextResponse) => {
-        response.headers.set("x-synthetic-session", "applied")
+      applyToResponse: (response: NextResponse, options?: { preserveSession: boolean }) => {
+        response.headers.set("x-synthetic-session", options?.preserveSession ? "preserved" : "applied")
         return response
       },
     })
@@ -209,18 +209,20 @@ describe.each([
     })
   })
 
-  it.each(["denied", "temporarily-unavailable", "unauthenticated", "unauthorized"])(
-    "preserves %s access without returning provider credentials",
-    async (status) => {
-      setAccess({ status })
-      const result = await resolveClinicDashboardRouteAccess(request, "clinic-profile:view", "clinic-1")
-      expect(result.status).toBe(status)
-      expect(result).not.toHaveProperty("accessToken")
-      const response = NextResponse.json({ status })
-      result.applyToResponse(response)
-      expect(response.headers.get("x-synthetic-session")).toBe(controlled ? null : "applied")
-    },
-  )
+  it.each([
+    { status: "denied", sessionHeader: "applied" },
+    { status: "temporarily-unavailable", sessionHeader: "preserved" },
+    { status: "unauthenticated", sessionHeader: "applied" },
+    { status: "unauthorized", sessionHeader: "applied" },
+  ])("preserves $status access without returning provider credentials", async ({ status, sessionHeader }) => {
+    setAccess({ status })
+    const result = await resolveClinicDashboardRouteAccess(request, "clinic-profile:view", "clinic-1")
+    expect(result.status).toBe(status)
+    expect(result).not.toHaveProperty("accessToken")
+    const response = NextResponse.json({ status })
+    result.applyToResponse(response)
+    expect(response.headers.get("x-synthetic-session")).toBe(controlled ? null : sessionHeader)
+  })
 
   it("blocks clinic data without ending the session if final verification fails", async () => {
     setAccess(approvedAccess(["clinic-profile:view"]))

@@ -24,7 +24,7 @@ ESLint rejects explicit `any` in first-party TypeScript, including tests, storie
 
 Select additional tests according to the affected behavior and risk, following the [test-strategy skill](.codex/skills/test-strategy/SKILL.md) and the frontend architecture's [Test Ownership section](docs/engineering/frontend-architecture.md#test-ownership).
 
-Run `pnpm test:mutation:clinic-access` for the [focused clinic access mutation check](docs/testing/clinic-access-mutation-testing.md). Its production-code range and test selection are defined in `package.json`.
+Run `pnpm test:mutation:check` before handing off changes to registered rules, tests, or their dependencies. The pre-push hook checks the outgoing revision. Use `pnpm test:mutation:report` for the PR validation row. See [focused mutation testing](docs/testing/clinic-access-mutation-testing.md) for registry rules, evidence, and diagnostics.
 
 The proposed [shared mutation testing decision](https://github.com/findmydoc-platform/platform-architecture/blob/cdf782c2d654241529b6bc20ecb5493787d2dbbf/decisions/037-adr-focused-mutation-testing.md) records the platform-wide criteria and remains Draft (GitHub access required).
 

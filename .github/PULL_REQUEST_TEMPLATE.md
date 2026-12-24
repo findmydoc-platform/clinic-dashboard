@@ -65,6 +65,7 @@ If the gate was not run, state why.
 - [ ] `pnpm check`:
 - [ ] `pnpm build`:
 - [ ] Focused tests:
+- [ ] Mutation testing: Paste the row from `pnpm test:mutation:report`.
 - [ ] UI/mobile QA:
 - [ ] Security/privacy review:
 - [ ] Migration/schema check:

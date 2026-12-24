@@ -1,0 +1,54 @@
+{
+  "critical": [
+    "src/proxy.ts",
+    "src/lib/env.ts",
+    "src/lib/security/**",
+    "src/app/api/{auth,dashboard}/**",
+    "src/app/auth/**",
+    "src/features/clinic-dashboard/*/server/**",
+    "src/features/clinic-dashboard/*/model/**"
+  ],
+  "exclusions": {},
+  "targets": {
+    "clinic-access": {
+      "mutate": "src/features/clinic-dashboard/auth/server/route-access.ts",
+      "function": "resolveClinicDashboardRouteAccess",
+      "tests": [
+        "tests/unit/clinic-dashboard-route-access.test.ts",
+        "tests/integration/clinic-route-access.test.ts"
+      ],
+      "dependencies": [
+        "src/features/clinic-dashboard/auth/model/auth.ts",
+        "src/features/clinic-dashboard/auth/server/access.ts",
+        "src/features/clinic-dashboard/auth/server/payload-bootstrap.ts",
+        "src/features/clinic-dashboard/auth/server/public.ts",
+        "src/features/clinic-dashboard/auth/server/session.ts",
+        "src/features/clinic-dashboard/auth/server/supabase-client.ts",
+        "src/features/clinic-dashboard/clinic-profile/model/clinic-profile.ts",
+        "src/features/clinic-dashboard/clinic-profile/model/visit-information.ts",
+        "src/features/clinic-dashboard/clinic-profile/server/clinic-profile-actions.ts",
+        "src/features/clinic-dashboard/clinic-profile/server/clinic-profile-dto.ts",
+        "src/features/clinic-dashboard/controlled-profile-scenario.ts",
+        "src/features/clinic-dashboard/payload-contract.ts",
+        "src/lib/clinic-scope-id.ts",
+        "src/lib/env.ts",
+        "src/lib/security/csrf-contract.ts",
+        "src/lib/security/csrf.ts",
+        "src/lib/security/private-response.ts",
+        "src/lib/website-deployment-access.ts"
+      ],
+      "decisions": "tests/unit/clinic-dashboard-route-access.mutation.json"
+    },
+    "inquiry-reply": {
+      "mutate": "src/features/clinic-dashboard/messages/model/inquiries.ts",
+      "function": "canReplyToInquiry",
+      "tests": ["tests/unit/dashboard-inquiry-queue.test.ts"],
+      "dependencies": [
+        "src/features/clinic-dashboard/messages/model/inquiry-queue.reducer.ts",
+        "src/features/clinic-dashboard/messages/model/inquiry-queue.selectors.ts",
+        "src/features/clinic-dashboard/messages/model/inquiry-workspace.ts",
+        "tests/support/inquiries.ts"
+      ]
+    }
+  }
+}
