@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
-import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join, matchesGlob } from "node:path"
-import { inOutgoingTree, read } from "./mutation-git.mjs"
+import { inOutgoingTree, read, requireInstalledLock } from "./mutation-git.mjs"
 import { runMutation } from "./mutation-runner.mjs"
 import { mutationRange } from "./mutation-selection.mjs"
 
@@ -37,35 +37,32 @@ function fingerprint(target, selection, inputs, sourceFile) {
     if (sharedInputs.some((pattern) => matchesGlob(file, pattern))) files.add(file)
   }
   const dependencies = [...files].sort().map((file) => [file, inputs.read(file) ?? null])
-  const incrementalKey = digest(
-    JSON.stringify([process.version, process.platform, process.arch, selection, dependencies]),
+  return digest(
+    JSON.stringify([
+      process.version,
+      process.platform,
+      process.arch,
+      selection,
+      target.tests,
+      dependencies,
+      inputs.read(sourceFile),
+    ]),
   )
-  const key = digest(JSON.stringify([incrementalKey, inputs.read(sourceFile)]))
-  return { incrementalKey, key }
 }
 
-function testCount(name, target, report, sourceFile, source) {
+function validateReport(name, target, report, sourceFile, source) {
   if (
     report.schemaVersion !== "1.0" ||
     report.files?.[sourceFile]?.source !== source ||
     !report.files[sourceFile].mutants?.length
   )
     throw new Error(`Missing or incomplete Stryker result for ${name}.`)
-  const counts = target.tests.map((test) => report.testFiles?.[test]?.tests?.length)
-  if (counts.some((count) => !count)) throw new Error(`Missing baseline test results for ${name}.`)
-  return counts.reduce((total, count) => total + count, 0)
+  if (target.tests.some((test) => !report.testFiles?.[test]?.tests?.length)) {
+    throw new Error(`Missing baseline test results for ${name}.`)
+  }
 }
 
-function summary(name, target, source, selection, report, baselineTests, decisions) {
-  const file = target.mutate.split(":")[0]
-  const range = /:(\d+)-(\d+)$/u.exec(selection)
-  const logic = range
-    ? source
-        .split(/\r?\n/u)
-        .slice(Number(range[1]) - 1, Number(range[2]))
-        .join("\n")
-    : source
-  const sourceSha256 = digest(logic)
+function summary(name, target, file, report, sourceSha256, decisions) {
   const counts = { killed: 0, equivalent: 0, deferred: 0 }
   const used = new Set()
   const problems = []
@@ -94,9 +91,9 @@ function summary(name, target, source, selection, report, baselineTests, decisio
     }
   }
   if (problems.length)
-    throw new Error(`${name} blocked:\n${problems.join("\n")}\nSource SHA-256: ${sourceSha256}`)
+    throw new Error(`${name} blocked:\n${problems.join("\n")}\nLogic SHA-256: ${sourceSha256}`)
   const links = [...used].sort().map((id) => `[${id}](${target.decisions})`)
-  return `${name} (${baselineTests} baseline tests passed, ${counts.killed} killed, ${counts.equivalent} equivalent, ${counts.deferred} deferred)${links.length ? ` ${links.join(", ")}` : ""}`
+  return `${name} (baseline passed, ${counts.killed} killed, ${counts.equivalent} equivalent, ${counts.deferred} deferred)${links.length ? ` ${links.join(", ")}` : ""}`
 }
 
 export async function checkTarget(name, target, inputs, output, reportOnly) {
@@ -106,7 +103,11 @@ export async function checkTarget(name, target, inputs, output, reportOnly) {
   const source = inputs.read(file)
   if (source === undefined) throw new Error(`Missing mutation source: ${file}`)
   const selection = await mutationRange(target, source)
-  const { key, incrementalKey } = fingerprint(target, selection, inputs, file)
+  const key = fingerprint(target, selection, inputs, file)
+  const logicInputs = [
+    ...new Set([file, ...target.dependencies.filter((path) => path.startsWith("src/"))]),
+  ].sort()
+  const sourceSha256 = digest(JSON.stringify(logicInputs.map((path) => [path, inputs.read(path) ?? null])))
   const directory = join(output, name)
   const stampPath = join(directory, "evidence.json")
   const reportPath = join(directory, "mutation.json")
@@ -121,41 +122,27 @@ export async function checkTarget(name, target, inputs, output, reportOnly) {
     mkdirSync(directory, { recursive: true })
     const temporary = mkdtempSync(join(directory, "run-"))
     try {
-      const incrementalFile = join(temporary, "incremental.json")
-      const previousIncremental = join(directory, "incremental.json")
-      const previous = read(previousIncremental)
-      if (previous && stamp?.incrementalKey === incrementalKey && stamp.incremental === digest(previous)) {
-        copyFileSync(previousIncremental, incrementalFile)
-      }
       const mutants = await inOutgoingTree(inputs, () =>
         runMutation({
           mutation: selection,
           testFiles: target.tests,
           directory: temporary,
-          incrementalFile,
         }),
       )
       const generated = read(join(temporary, "mutation.json"))
       if (!generated || !mutants.length) throw new Error(`Missing or incomplete Stryker result for ${name}.`)
       report = JSON.parse(generated)
-      testCount(name, target, report, file, source)
+      validateReport(name, target, report, file, source)
       const results = report.files[file].mutants
       if (results.length !== mutants.length) throw new Error(`Incomplete mutant results for ${name}.`)
-      if (key !== fingerprint(target, selection, inputs, file).key)
+      requireInstalledLock(inputs)
+      if (key !== fingerprint(target, selection, inputs, file))
         throw new Error(`Inputs changed during ${name}. Retry.`)
       if (
         results.every(({ status }) => status === "Killed" || status === "Survived" || status === "NoCoverage")
       ) {
-        writeFileSync(
-          join(temporary, "evidence.json"),
-          JSON.stringify({
-            key,
-            incrementalKey,
-            report: digest(generated),
-            incremental: digest(read(incrementalFile)),
-          }),
-        )
-        for (const artifact of ["mutation.html", "incremental.json", "mutation.json", "evidence.json"]) {
+        writeFileSync(join(temporary, "evidence.json"), JSON.stringify({ key, report: digest(generated) }))
+        for (const artifact of ["mutation.html", "mutation.json", "evidence.json"]) {
           const generatedArtifact = join(temporary, artifact)
           if (artifact === "mutation.html" && read(generatedArtifact) === undefined) continue
           renameSync(generatedArtifact, join(directory, artifact))
@@ -165,7 +152,7 @@ export async function checkTarget(name, target, inputs, output, reportOnly) {
       rmSync(temporary, { recursive: true, force: true })
     }
   }
-  const baseline = testCount(name, target, report, file, source)
+  validateReport(name, target, report, file, source)
   const decisions = target.decisions ? JSON.parse(inputs.read(target.decisions)) : {}
-  return summary(name, target, source, selection, report, baseline, decisions)
+  return summary(name, target, file, report, sourceSha256, decisions)
 }

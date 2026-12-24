@@ -43,14 +43,27 @@ export function gitInputs(baseRef, revision) {
   }
 }
 
+export function readHead(file) {
+  const match = fileList("ls-tree", "-r", "--name-only", "-z", "HEAD", "--", file)
+  return match.includes(file) ? git("show", `HEAD:${file}`).toString() : undefined
+}
+
+export function requireInstalledLock(inputs) {
+  const selectedLock = inputs.read("pnpm-lock.yaml")
+  if (selectedLock === undefined || read("node_modules/.pnpm/lock.yaml") !== selectedLock) {
+    throw new Error("Install dependencies from the selected revision with pnpm install --frozen-lockfile.")
+  }
+}
+
 export async function inOutgoingTree(inputs, run) {
+  if (inputs.head && inputs.head !== commit("HEAD")) {
+    throw new Error(`Check out ${inputs.head} and run pnpm test:mutation:check --push ${inputs.head}.`)
+  }
+  requireInstalledLock(inputs)
   if (!inputs.head) return run()
-  for (const file of ["pnpm-lock.yaml", ".pnpmfile.cjs"]) {
-    if (inputs.read(file) !== read(file)) {
-      throw new Error(
-        "Check out the outgoing commit and install its dependencies before running mutation tests.",
-      )
-    }
+  const scripts = [...inputs.files()].filter((file) => /^scripts\/mutation-.+\.mjs$/u.test(file))
+  if (scripts.some((file) => inputs.read(file) !== read(file))) {
+    throw new Error("Restore the mutation runner from the selected revision before running mutation tests.")
   }
   const cwd = process.cwd()
   const temporary = mkdtempSync(join(tmpdir(), "clinic-mutation-outgoing-"))

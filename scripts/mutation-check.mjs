@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { checkTarget, sharedInputs } from "./mutation-evidence.mjs"
-import { gitInputs } from "./mutation-git.mjs"
+import { gitInputs, readHead } from "./mutation-git.mjs"
 import { affectedTargets, registryPath } from "./mutation-selection.mjs"
 
 const skipped = "- [ ] Mutation testing: Not applicable. No affected mutation targets."
@@ -15,12 +15,12 @@ function outgoingRevisions(input) {
         .trim()
         .split("\n")
         .filter(Boolean)
-        .map((line) => {
+        .flatMap((line) => {
           const fields = line.trim().split(/\s+/u)
           if (fields.length !== 4 || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(fields[1])) {
             throw new Error("Invalid pre-push ref data from Git.")
           }
-          return fields[1]
+          return fields[2].startsWith("refs/heads/") ? [fields[1]] : []
         })
         .filter((revision) => !/^0+$/u.test(revision)),
     ),
@@ -30,14 +30,21 @@ function outgoingRevisions(input) {
 async function validate(values, revision) {
   const inputs = gitInputs(values.base, revision)
   const config = inputs.read(registryPath)
-  if (!config) throw new Error(`Missing mutation registry ${registryPath} for the selected revision.`)
+  if (config === undefined && (!revision || inputs.changed.includes(registryPath))) {
+    throw new Error("Include the mutation workflow in the selected revision.")
+  }
+  const policy = config ?? readHead(registryPath)
+  if (policy === undefined) throw new Error(`Missing mutation registry ${registryPath} for the current HEAD.`)
   const selected = await affectedTargets(
-    JSON.parse(config),
+    JSON.parse(policy),
     inputs.changed,
     inputs.read,
     values.all,
     sharedInputs,
   )
+  if (config === undefined && selected.length) {
+    throw new Error("Include the mutation workflow in the selected revision.")
+  }
   const rows = []
   for (const [name, target] of selected)
     rows.push(await checkTarget(name, target, inputs, output, values.report))

@@ -22,13 +22,7 @@ async function selectedFile(value, kind) {
   return relative
 }
 
-export async function runMutation({
-  mutation,
-  testFiles,
-  dryRunOnly,
-  directory = "coverage/mutation",
-  incrementalFile,
-}) {
+export async function runMutation({ mutation, testFiles, dryRunOnly, directory = "coverage/mutation" }) {
   const match = /^([^:]+)(?::([1-9]\d*)-([1-9]\d*))?$/u.exec(mutation)
   if (!match) throw new Error("Use a production file with an optional positive start-end line range.")
   const file = await selectedFile(match[1], "Production")
@@ -50,7 +44,6 @@ export async function runMutation({
     plugins: ["@stryker-mutator/vitest-runner"],
     vitest: { configFile: "vitest.mutation.config.ts", related: false },
     dryRunOnly,
-    ...(incrementalFile ? { incremental: true, incrementalFile } : {}),
     thresholds: { break: null },
     reporters: ["progress", "clear-text", "html", "json"],
     htmlReporter: { fileName: `${directory}/mutation.html` },

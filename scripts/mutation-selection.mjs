@@ -26,17 +26,21 @@ export function readRegistry(root) {
 
 export async function affectedTargets(registry, changed, read, all, sharedInputs) {
   const targets = Object.entries(registry.targets).sort(([a], [b]) => a.localeCompare(b, "en"))
-  const registered = targets.flatMap(([, target]) => [target.mutate.split(":")[0], ...target.dependencies])
+  const registered = new Set(targets.map(([, target]) => target.mutate.split(":")[0]))
   const unclassified = []
   for (const file of changed) {
     if (!/\.[cm]?[jt]sx?$/u.test(file) || !registry.critical.some((glob) => matchesGlob(file, glob))) continue
-    if (registered.includes(file) || registry.exclusions[file]?.trim()) continue
+    if (
+      registered.has(file) ||
+      (Object.hasOwn(registry.exclusions, file) && registry.exclusions[file]?.trim())
+    )
+      continue
     const source = read(file)
     if (source !== undefined && !(await isDeclarative(file, source))) unclassified.push(file)
   }
   if (unclassified.length) {
     throw new Error(
-      `Classify changed executable files in ${registryPath}:\n${unclassified.sort().join("\n")}`,
+      `Register a mutation target or record an exclusion in ${registryPath} for these changed executable files:\n${unclassified.sort().join("\n")}`,
     )
   }
   return targets.filter(([, target]) => {
