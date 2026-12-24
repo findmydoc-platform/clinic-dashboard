@@ -318,7 +318,40 @@ describe("clinic treatments controller", () => {
   })
 })
 
-it("retries a price change against the latest revision without deleting concurrent aftercare", async () => {
+it.each([
+  {
+    scenario: "keeps concurrent aftercare when retrying a price change",
+    localService: undefined,
+    remoteService: "Initial assessment",
+    expectedService: "Initial assessment",
+    expectedDetails: undefined,
+    showsConflict: false,
+  },
+  {
+    scenario: "combines local services with remotely updated process steps",
+    localService: "Revised assessment",
+    remoteService: "Initial assessment",
+    expectedService: "Revised assessment",
+    expectedDetails: {
+      includedServices: ["Revised assessment", "Written plan"],
+      processSteps: ["Send your file", "Bring your imaging"],
+      aftercare: "Rest for 24 hours",
+    },
+    showsConflict: false,
+  },
+  {
+    scenario: "warns when both editors change services and keeps the local list for retry",
+    localService: "Revised assessment",
+    remoteService: "Remote assessment",
+    expectedService: "Revised assessment",
+    expectedDetails: {
+      includedServices: ["Revised assessment", "Written plan"],
+      processSteps: ["Send your file", "Bring your imaging"],
+      aftercare: "Rest for 24 hours",
+    },
+    showsConflict: true,
+  },
+])("$scenario", async ({ localService, remoteService, expectedService, expectedDetails, showsConflict }) => {
   for (const method of ["showModal", "close"])
     Object.defineProperty(HTMLDialogElement.prototype, method, {
       configurable: true,
@@ -326,8 +359,26 @@ it("retries a price change against the latest revision without deleting concurre
         this.open = method === "showModal"
       },
     })
-  const offering = clinicTreatmentSnapshotFixture.offerings[0]!
-  const latest = { ...offering, revision: "revision-2", offerDetails: { aftercare: "Rest for 24 hours" } }
+  const offering = {
+    ...clinicTreatmentSnapshotFixture.offerings[0]!,
+    offerDetails: {
+      includedServices: ["Initial assessment", "Written plan"],
+      processSteps: ["Send your file"],
+    },
+  }
+  const latest = {
+    ...offering,
+    revision: "revision-2",
+    offerDetails: {
+      includedServices: [remoteService, "Written plan"],
+      processSteps: ["Send your file", "Bring your imaging"],
+      aftercare: "Rest for 24 hours",
+    },
+  }
+  const initialSnapshot = {
+    ...clinicTreatmentSnapshotFixture,
+    offerings: [offering, ...clinicTreatmentSnapshotFixture.offerings.slice(1)],
+  }
   const commands = {
     createTreatment: vi.fn(),
     updateTreatment: vi
@@ -338,7 +389,7 @@ it("retries a price change against the latest revision without deleting concurre
   function Editor() {
     const { actions, model } = useClinicTreatmentsController({
       commands,
-      initialSnapshot: clinicTreatmentSnapshotFixture,
+      initialSnapshot,
       management: "interactive",
     })
     return (
@@ -362,11 +413,22 @@ it("retries a price change against the latest revision without deleting concurre
   }
   render(<Editor />)
   fireEvent.click(screen.getByText("Edit"))
+  fireEvent.click(screen.getByText("Overview and services"))
+  fireEvent.click(screen.getByText("Process and care"))
   fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "1234" } })
+  if (localService) {
+    fireEvent.change(screen.getByRole("textbox", { name: "Service 1" }), { target: { value: localService } })
+  }
   await act(async () => {
     fireEvent.click(screen.getByText("Save changes"))
   })
-  expect(screen.getByDisplayValue("Rest for 24 hours")).toBeTruthy()
+  expect(screen.getByRole("textbox", { name: "Service 1" })).toHaveValue(expectedService)
+  expect(screen.getByRole("textbox", { name: "Service 2" })).toHaveValue("Written plan")
+  expect(screen.getByRole("textbox", { name: "Step 2" })).toHaveValue("Bring your imaging")
+  expect(screen.getByRole("textbox", { name: "Aftercare" })).toHaveValue("Rest for 24 hours")
+  const warning = screen.queryByText(/Another editor also changed Included services/)
+  if (showsConflict) expect(warning).toBeVisible()
+  else expect(warning).not.toBeInTheDocument()
   await act(async () => {
     fireEvent.click(screen.getByText("Save changes"))
   })
@@ -374,6 +436,6 @@ it("retries a price change against the latest revision without deleting concurre
     price: 1234,
     active: offering.active,
     expectedRevision: "revision-2",
-    offerDetails: undefined,
+    offerDetails: expectedDetails,
   })
 })

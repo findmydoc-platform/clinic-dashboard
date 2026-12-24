@@ -33,7 +33,7 @@ export const Editable: Story = {
       }),
     )
     const dialog = canvas.getByRole("dialog", { name: "Edit treatment" })
-    const price = within(dialog).getByRole("spinbutton", { name: "Price (EUR)" })
+    const price = within(dialog).getByRole("spinbutton", { name: "Price estimate (EUR)" })
     await userEvent.clear(price)
     await userEvent.type(price, "325")
     await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }))

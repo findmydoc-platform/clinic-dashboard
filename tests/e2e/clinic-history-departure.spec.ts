@@ -133,13 +133,15 @@ test("history departure sequences the treatment child before a failed original-c
   await description.fill("Original second-clinic profile before native Back.")
   await page.getByRole("button", { name: "Edit Available controlled treatment", exact: true }).click()
   const treatment = page.getByRole("dialog", { name: "Edit treatment", exact: true })
-  await treatment.getByRole("spinbutton", { name: "Price (EUR)", exact: true }).fill("777")
+  await treatment.getByRole("spinbutton", { name: "Price estimate (EUR)", exact: true }).fill("777")
   await page.goBack()
   const treatmentLeave = page.getByRole("alertdialog", { name: "Leave treatment editing?", exact: true })
   await expect(treatmentLeave).toBeVisible()
   await expect(page.getByRole("alertdialog", { name: "Leave profile editing?", exact: true })).toHaveCount(0)
   await treatmentLeave.getByRole("button", { name: "Keep editing", exact: true }).click()
-  await expect(treatment.getByRole("spinbutton", { name: "Price (EUR)", exact: true })).toHaveValue("777")
+  await expect(treatment.getByRole("spinbutton", { name: "Price estimate (EUR)", exact: true })).toHaveValue(
+    "777",
+  )
   await page.goBack()
   await treatmentLeave.getByRole("button", { name: "Discard and continue", exact: true }).click()
   const profileLeave = page.getByRole("alertdialog", { name: "Leave profile editing?", exact: true })

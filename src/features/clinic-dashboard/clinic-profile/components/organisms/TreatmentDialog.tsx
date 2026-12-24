@@ -1,16 +1,18 @@
 "use client"
 
-import { useCallback, useRef, useState, type ReactNode } from "react"
+import { CircleAlert } from "lucide-react"
+import { useCallback, useId, useRef, useState, type ReactNode } from "react"
 import type { EditorDepartureRequest } from "@/lib/editor-departure"
 import { usePairChange } from "../../hooks/usePairChange"
 import type { ChangePair } from "../../model/doctor-treatment-contract"
 import { PairChangeReview } from "../molecules/PairChangeReview"
+import { TreatmentDisclosure } from "../molecules/TreatmentDisclosure"
+import { revealOfferDetailError, TreatmentOfferFields } from "../molecules/TreatmentOfferFields"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Modal } from "@/components/ui/modal"
 import { Select } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import type {
   ClinicTreatmentFormInput,
   ClinicTreatmentOffering,
@@ -18,17 +20,13 @@ import type {
 } from "../../model/clinic-treatment"
 import { isValidClinicTreatmentPrice } from "../../model/clinic-treatments"
 import type { DoctorProfile } from "../../model/doctor-profile"
-import { offerDetailsDraft, parseOfferDetails } from "../../model/offer-details"
-
-const offerFields = [
-  ["summary", "Offer summary"],
-  ["includedServices", "Included services"],
-  ["processSteps", "Process steps"],
-  ["duration", "Duration"],
-  ["careCoordination", "Care coordination"],
-  ["aftercare", "Aftercare"],
-  ["exclusions", "Exclusions"],
-] as const
+import {
+  offerDetailFields,
+  offerDetailLabels,
+  offerDetailsDraft,
+  offerDetailsDraftText,
+  parseOfferDetails,
+} from "../../model/offer-details"
 
 type TreatmentDialogProps = Readonly<{
   assignedDoctors?: readonly DoctorProfile[]
@@ -65,6 +63,8 @@ export function TreatmentDialog({
   onTreatmentMissing,
   open,
 }: TreatmentDialogProps) {
+  const id = useId()
+  const fields = useRef<HTMLDivElement>(null)
   const pair = usePairChange(onChangePair)
   const isBusy = saving || pair.isBusy
   const pendingNavigation = useRef<{ continuation: () => void; onCancel?: () => void } | null>(null)
@@ -73,31 +73,35 @@ export function TreatmentDialog({
   const [treatmentId, setTreatmentId] = useState(initialTreatment?.treatment.id ?? "")
   const [price, setPrice] = useState(initialTreatment ? String(initialTreatment.price) : "")
   const [priceTouched, setPriceTouched] = useState(false)
+  const priceControl = useRef<HTMLInputElement>(null)
   const activationControl = useRef<HTMLInputElement>(null)
   const [active, setActive] = useState(initialTreatment?.active ?? false)
   const initialDetails = offerDetailsDraft(initialTreatment?.offerDetails)
+  const initialDetailsText = offerDetailsDraftText(initialDetails)
   const [details, setDetails] = useState(initialDetails)
+  const detailsText = offerDetailsDraftText(details)
   const [baseline, setBaseline] = useState(initialTreatment)
   const [conflicts, setConflicts] = useState<string[]>([])
   if (initialTreatment && baseline?.revision !== initialTreatment.revision) {
     const changed: string[] = []
-    const before = offerDetailsDraft(baseline?.offerDetails)
-    const merged = { ...details }
-    for (const [key, label] of offerFields) {
-      if (details[key] === before[key]) merged[key] = initialDetails[key]
-      else if (before[key] !== initialDetails[key] && details[key] !== initialDetails[key])
-        changed.push(label)
+    const before = offerDetailsDraftText(offerDetailsDraft(baseline?.offerDetails))
+    let merged = details
+    for (const key of offerDetailFields) {
+      if (detailsText[key] === before[key]) merged = { ...merged, [key]: initialDetails[key] }
+      else if (before[key] !== initialDetailsText[key] && detailsText[key] !== initialDetailsText[key])
+        changed.push(offerDetailLabels[key])
     }
     const latestPrice = String(initialTreatment.price)
     if (price === String(baseline?.price ?? "")) setPrice(latestPrice)
-    else if (initialTreatment.price !== baseline?.price && price !== latestPrice) changed.push("Price (EUR)")
+    else if (initialTreatment.price !== baseline?.price && price !== latestPrice)
+      changed.push("Price estimate (EUR)")
     if (active === (baseline?.active ?? false)) setActive(initialTreatment.active)
     setDetails(merged)
     setBaseline(initialTreatment)
     setConflicts(changed)
   }
-  const detailsChanged = offerFields.some(([key]) => details[key] !== initialDetails[key])
-  const parsedDetails = parseOfferDetails(details)
+  const detailsChanged = offerDetailFields.some((key) => detailsText[key] !== initialDetailsText[key])
+  const { result: parsedDetails, errors: detailErrors } = parseOfferDetails(details)
   const isCreating = !initialTreatment
   const parsedPrice = Number(price)
   const selectedMasterTreatment =
@@ -116,6 +120,15 @@ export function TreatmentDialog({
           ? "Enter a non-negative EUR price with at most two decimal places."
           : undefined
   const missingAssignment = active && !initialTreatment?.active && assignedDoctors?.length === 0
+  const activeDoctorCount = assignedDoctors?.filter((doctor) => doctor.active).length
+  const offerStatus =
+    active === initialTreatment?.active
+      ? active
+        ? "Offer active"
+        : "Offer inactive"
+      : active
+        ? "Active after saving"
+        : "Inactive after saving"
   const deactivating = initialTreatment?.active && !active
   const hasCombinedDeactivation = deactivating && (detailsChanged || price !== String(initialTreatment.price))
   const canSave = Boolean(
@@ -128,6 +141,27 @@ export function TreatmentDialog({
     hasChanged &&
     !isBusy,
   )
+  const firstDetailError = detailErrors[0]
+  const errorCount = isReadOnly
+    ? 0
+    : Number(Boolean(priceError)) + Number(missingAssignment) + detailErrors.length
+
+  function jumpToFirstError() {
+    const target = priceError
+      ? priceControl.current
+      : missingAssignment
+        ? activationControl.current
+        : firstDetailError
+          ? revealOfferDetailError(fields.current, id, firstDetailError)
+          : undefined
+    if (!target) return
+
+    const errorId = target.getAttribute("aria-errormessage") ?? target.getAttribute("aria-describedby")
+    const error = errorId ? fields.current?.querySelector(`#${CSS.escape(errorId)}`) : undefined
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: "nearest", inline: "nearest" })
+    error?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }
 
   const save = async (afterSave: () => void) => {
     if (!canSave || !parsedDetails.success) return
@@ -171,7 +205,7 @@ export function TreatmentDialog({
       if (intent === "access-loss") {
         if (dirty || isBusy)
           return {
-            draft: { treatmentId, price, active, offerDetails: details },
+            draft: { treatmentId, price, active, offerDetails: offerDetailsDraftText(details) },
             discard: () => onOpenChange(false),
           }
         return
@@ -225,34 +259,47 @@ export function TreatmentDialog({
   return (
     <>
       <Modal
+        contentClassName="px-4 py-4 sm:px-6 sm:py-5 [@media(max-height:360px)]:overflow-visible"
         dialogRef={protectTreatmentEditor}
         headerMeta={contextNavigation}
         description={
-          isReadOnly
-            ? "View the catalogue entry and this clinic's offer."
-            : initialTreatment
-              ? "Update your clinic's offer, estimate and public status."
-              : "Choose a treatment and enter your clinic's estimate."
+          initialTreatment?.treatment.name ?? "Choose a treatment and enter your clinic's estimate."
         }
         footer={
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            {hasCombinedDeactivation ? (
-              <p role="alert" className="text-sm">
-                Select Publicly active again and save your edits before deactivating this offer.
-              </p>
-            ) : isCreating && onTreatmentMissing ? (
-              <Button
-                className="justify-start px-0 text-[var(--primary)] enabled:hover:bg-transparent enabled:hover:text-[var(--primary-hover)]"
-                onClick={openSupport}
-                variant="ghost"
-              >
-                Treatment missing?
-              </Button>
-            ) : (
-              <span aria-hidden="true" />
-            )}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button disabled={isBusy} onClick={requestClose} variant="outline">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+            {hasCombinedDeactivation || (isCreating && onTreatmentMissing) || errorCount > 0 ? (
+              <div className="grid justify-items-start gap-1">
+                {hasCombinedDeactivation ? (
+                  <p role="alert" className="text-sm">
+                    Turn activation back on and save your edits before deactivating this offer.
+                  </p>
+                ) : null}
+                {isCreating && onTreatmentMissing ? (
+                  <Button
+                    className="justify-start px-0 text-[var(--primary)] enabled:hover:bg-transparent enabled:hover:text-[var(--primary-hover)]"
+                    onClick={openSupport}
+                    variant="ghost"
+                  >
+                    Treatment missing?
+                  </Button>
+                ) : null}
+                {errorCount > 0 ? (
+                  <Button
+                    className="justify-start px-2 text-[var(--destructive)]"
+                    disabled={isBusy}
+                    onClick={jumpToFirstError}
+                    variant="ghost"
+                  >
+                    <CircleAlert aria-hidden="true" className="size-4" />
+                    {errorCount === 1
+                      ? "Go to first error (1 field)"
+                      : `Go to first error (${errorCount} fields)`}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 sm:ml-auto">
+              <Button disabled={isBusy} onClick={requestClose} variant={isReadOnly ? "outline" : "ghost"}>
                 {isReadOnly ? "Done" : "Cancel"}
               </Button>
               {!isReadOnly ? (
@@ -263,13 +310,15 @@ export function TreatmentDialog({
             </div>
           </div>
         }
+        footerClassName="bg-[var(--background)] px-4 py-2 sm:px-6 sm:py-3 [@media(max-height:360px)]:sticky [@media(max-height:360px)]:bottom-0"
         onOpenChange={(next) => {
           if (!next) requestClose()
         }}
         open={open}
+        panelClassName="max-w-[740px] max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-none [@media(max-height:360px)]:open:block! [@media(max-height:360px)]:overflow-y-auto [@media(max-height:360px)]:scroll-pb-28"
         title={isReadOnly ? "Treatment details" : initialTreatment ? "Edit treatment" : "Add treatment"}
       >
-        <div className="grid gap-5">
+        <div className="grid gap-3" ref={fields}>
           {busyNotice ? (
             <p role="alert" className="text-sm font-bold text-[var(--destructive)]">
               {busyNotice}
@@ -312,148 +361,127 @@ export function TreatmentDialog({
                 </Select>
               )}
             </Field>
-          ) : (
-            <Field label="Treatment">
-              {(controlProps) => <Input {...controlProps} readOnly value={initialTreatment.treatment.name} />}
-            </Field>
-          )}
-
+          ) : null}
           {selectedMasterTreatment ? (
-            <div className="grid gap-2">
-              <h3 className="text-sm font-bold text-[var(--foreground)]">Central description</h3>
-              <p className="text-sm leading-6 whitespace-pre-line text-[var(--foreground)]">
+            <TreatmentDisclosure label="Catalogue description" secondary>
+              <p className="text-sm leading-6 whitespace-pre-line">
                 {selectedMasterTreatment.descriptionText || "No description available."}
               </p>
-            </div>
+              <p className="text-sm">Managed by findmydoc</p>
+            </TreatmentDisclosure>
           ) : null}
-
-          <Field
-            description="Enter your clinic’s non-binding estimate for a typical case. Use zero or a positive amount with up to two decimal places."
-            error={priceError}
-            isInvalid={Boolean(priceError)}
-            isRequired={!isReadOnly}
-            label="Price (EUR)"
-          >
-            {(controlProps) => (
-              <Input
-                {...controlProps}
-                className="scroll-mb-16"
-                disabled={isBusy}
-                inputMode="decimal"
-                min="0"
-                onBlur={() => setPriceTouched(true)}
-                onValueChange={
-                  isReadOnly
-                    ? undefined
-                    : (value) => {
-                        setPriceTouched(true)
-                        setPrice(value)
-                      }
-                }
-                placeholder="250.00"
-                readOnly={isReadOnly}
-                step="0.01"
-                type="number"
-                value={price}
-              />
-            )}
-          </Field>
-
-          {initialTreatment ? (
-            <section className="grid gap-2">
-              <h3 id="assigned-doctors" className="text-sm font-bold">
-                Assigned doctors
+          <div className="grid items-start gap-3 md:grid-cols-2 md:gap-8">
+            <Field
+              description="Non-binding estimate for a typical case."
+              error={priceError}
+              isRequired={!isReadOnly}
+              label="Price estimate (EUR)"
+            >
+              {(controlProps) => (
+                <Input
+                  {...controlProps}
+                  className="scroll-m-2"
+                  disabled={isBusy}
+                  inputMode="decimal"
+                  min="0"
+                  onBlur={() => setPriceTouched(true)}
+                  onValueChange={
+                    isReadOnly
+                      ? undefined
+                      : (value) => {
+                          setPriceTouched(true)
+                          setPrice(value)
+                        }
+                  }
+                  placeholder="250.00"
+                  readOnly={isReadOnly}
+                  ref={priceControl}
+                  step="0.01"
+                  type="number"
+                  value={price}
+                />
+              )}
+            </Field>
+            <section aria-labelledby={`${id}-visibility`} className="grid gap-2">
+              <h3 className="text-sm font-bold text-[var(--secondary)]" id={`${id}-visibility`}>
+                Visibility
               </h3>
-              {!assignedDoctors ? (
-                <p className="text-sm">The assigned team is temporarily unavailable.</p>
-              ) : assignedDoctors.length ? (
-                <ul aria-labelledby="assigned-doctors" className="divide-y divide-[var(--border)] text-sm">
-                  {assignedDoctors.map((doctor) => (
-                    <li
-                      key={doctor.id}
-                      className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2"
-                    >
-                      <span className="min-w-0 wrap-anywhere">
-                        {doctor.firstName} {doctor.lastName}
-                      </span>
-                      <span className="text-xs">{doctor.active ? "Active" : "Inactive"}</span>
-                    </li>
-                  ))}
-                </ul>
+              {isCreating ? (
+                <p className="text-sm">
+                  New treatments start inactive. Assign this offer in a doctor’s profile before activating it.
+                </p>
               ) : (
-                <p className="text-sm">No doctors assigned. Add this offer in a doctor’s profile.</p>
+                <>
+                  <label className="flex min-h-11 items-center gap-2 py-1 text-sm">
+                    <input
+                      aria-describedby={`${id}-public-visibility`}
+                      aria-errormessage={missingAssignment ? `${id}-activation-error` : undefined}
+                      aria-invalid={missingAssignment || undefined}
+                      checked={active}
+                      className="size-5 shrink-0 accent-[var(--primary)]"
+                      disabled={isReadOnly || isBusy || Boolean(initialTreatment.active && !onChangePair)}
+                      onChange={(event) => setActive(event.currentTarget.checked)}
+                      ref={activationControl}
+                      type="checkbox"
+                    />
+                    <span aria-live="polite" className="font-medium">
+                      {offerStatus}
+                    </span>
+                  </label>
+                  {missingAssignment ? (
+                    <p
+                      className="scroll-m-2 text-sm text-[var(--destructive)]"
+                      id={`${id}-activation-error`}
+                      role="alert"
+                    >
+                      Assign this offer in a doctor’s profile before activating it.
+                    </p>
+                  ) : null}
+                  <TreatmentDisclosure
+                    label="Assigned doctors"
+                    preview={activeDoctorCount === undefined ? "Unavailable" : `${activeDoctorCount} active`}
+                    secondary
+                  >
+                    <p className="text-sm" id={`${id}-public-visibility`}>
+                      Patients see this offer when the clinic is public and the offer and at least one
+                      assigned doctor are active.
+                    </p>
+                    {!assignedDoctors ? (
+                      <p className="text-sm">The assigned team is temporarily unavailable.</p>
+                    ) : assignedDoctors.length ? (
+                      <ul
+                        aria-label="Assigned doctors"
+                        className="divide-y divide-[var(--border)] text-sm"
+                        role="list"
+                      >
+                        {assignedDoctors.map((doctor) => (
+                          <li
+                            key={doctor.id}
+                            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2"
+                          >
+                            <span className="min-w-0 wrap-anywhere">
+                              {doctor.firstName} {doctor.lastName}
+                            </span>
+                            <span className="text-xs">{doctor.active ? "Active" : "Inactive"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm">No doctors assigned. Add this offer in a doctor’s profile.</p>
+                    )}
+                  </TreatmentDisclosure>
+                </>
               )}
             </section>
-          ) : null}
-          {isCreating ? (
-            <p className="text-sm leading-6 text-[var(--secondary)]">
-              New treatments start inactive. Assign this offer in a doctor’s profile before activating it.
-            </p>
-          ) : (
-            <div>
-              <label className="flex min-h-11 items-center gap-3 text-sm font-bold text-[var(--foreground)]">
-                <input
-                  aria-invalid={missingAssignment}
-                  aria-describedby="offer-activation-hint"
-                  ref={activationControl}
-                  checked={active}
-                  className="size-5 accent-[var(--primary)]"
-                  disabled={isReadOnly || isBusy || Boolean(initialTreatment.active && !onChangePair)}
-                  onChange={(event) => setActive(event.currentTarget.checked)}
-                  type="checkbox"
-                />
-                Publicly active
-              </label>
-              <p className="text-sm leading-5" id="offer-activation-hint">
-                {missingAssignment ? (
-                  <strong role="alert">Assign this offer in a doctor’s profile before activating it.</strong>
-                ) : (
-                  "Patients see this offer when it and an assigned doctor are active and the clinic is public."
-                )}
-              </p>
-            </div>
-          )}
-
-          <fieldset className="grid min-w-0 gap-4 border-t border-[var(--border)] pt-4">
-            <legend className="pr-3 text-base font-bold text-[var(--secondary)]">Clinic offer details</legend>
-            <p className="text-sm leading-5 text-[var(--foreground)]">
-              All fields are optional. Patients see these details on your public offer.
-            </p>
-            {offerFields.map(([key, label]) => {
-              const isList = key === "includedServices" || key === "processSteps"
-              const hasError = parsedDetails.error?.issues.some((issue) => issue.path[0] === key)
-              const control = {
-                disabled: isBusy,
-                onValueChange: (value: string) => setDetails((draft) => ({ ...draft, [key]: value })),
-                readOnly: isReadOnly,
-                value: details[key],
-              }
-              return (
-                <Field
-                  key={key}
-                  label={label}
-                  description={
-                    isList ? "Enter one item per line in the order patients should see them." : undefined
-                  }
-                  error={hasError ? "Use up to 15 lines with no more than 200 characters each." : undefined}
-                >
-                  {(props) =>
-                    key === "duration" ? (
-                      <Input {...props} {...control} maxLength={200} />
-                    ) : (
-                      <Textarea
-                        {...props}
-                        {...control}
-                        className="min-h-20"
-                        maxLength={isList ? undefined : 1000}
-                        rows={3}
-                      />
-                    )
-                  }
-                </Field>
-              )
-            })}
-          </fieldset>
+          </div>
+          <TreatmentOfferFields
+            details={details}
+            errors={detailErrors}
+            idPrefix={id}
+            isBusy={isBusy}
+            isReadOnly={isReadOnly}
+            onEdit={(patch) => setDetails((draft) => ({ ...draft, ...patch }))}
+          />
         </div>
       </Modal>
       <Modal

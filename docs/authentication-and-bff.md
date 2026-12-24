@@ -419,15 +419,17 @@ case. The required `price` maps to Website `priceEUR`, accepts zero and allows u
 `{ treatmentId, priceEUR, offerDetails? }` and starts inactive. Update sends
 `{ offeringId, expectedRevision, priceEUR, active, offerDetails? }`. The optional details belong to the clinic.
 They include a summary, included services, process steps, duration, care coordination, aftercare and exclusions.
-Each nonblank line in either list becomes one entry in the order entered. The editor sends the complete group only
-when it changes. An empty object clears the group. Omitting it preserves stored details.
+Staff open **Overview and services** or **Process and care** and edit each list entry individually. The editor sends
+nonblank entries in their displayed order. If an entry exceeds the length limit, **Go to first error** opens its group
+and focuses the entry while preserving its draft text. The editor sends the complete group only when it changes.
+An empty object clears the group. Omitting it preserves stored details.
 
 The adapter validates the focused response and preserves each ISO `revision`. Stale revisions and serializable
 update conflicts map to `409 CLINIC_TREATMENT_CONFLICT`. The Dashboard reloads the offer and keeps the editor open
 so staff can review their values before saving again. Saving a public offer refreshes the public profile through
 the Website's revalidation process. Offer changes are separate from clinic profile drafts.
 
-Treatment editing stays under the existing Profile destination. A native editor includes the existing clinic-switch intent so it works while the outer header is inert. The same shared departure guard offers keep editing, save for the original clinic and continue, or explicit discard. A failed save keeps the editor and destination unchanged. Deactivation remains an `active: false` update; no catalogue management or deletion operation is introduced.
+Treatment editing stays under the existing Profile destination. A native editor includes the existing clinic-switch intent so it works while the outer header is inert. The same shared departure guard offers keep editing, save for the original clinic and continue, or explicit discard. A failed save keeps the editor and destination unchanged. Deactivation follows the guarded pair change described below.
 
 Before a source 401/403 can hide the editor, the treatment browser adapter invokes the existing scope-bound recovery callback. The editor supplies its private treatment, estimate, offer details and availability draft to the existing access-loss capsule. Unmounted or replaced controllers ignore delayed results and cannot refresh, mutate or navigate a different clinic. Principal/session cleanup and discard remain owned by the shared guard. These source and controlled-browser checks do not establish deployed Preview or Production availability.
 
@@ -657,8 +659,9 @@ stay intact. A failed batch remains in the draft and delays pending activation u
 ### Activation and public visibility
 
 New doctors and offers start inactive. Assign an offer from the same clinic in the doctor dialog.
-Staff can activate either side first. A doctor or offer appears on a public clinic page only while both
-sides of at least one current assignment are active. Adding a link leaves both activation settings unchanged.
+Staff can activate either side first. Under **Visibility**, the checkbox label displays the offer's activation
+state and indicates unsaved changes. A doctor or offer appears on a public clinic page only while both sides
+of at least one current assignment are active. Adding a link leaves both activation settings unchanged.
 
 The dialog checks for a missing assignment before saving a new activation. When staff add an offer and
 request activation together, the editor saves the link first. Website checks the current links at activation
@@ -668,9 +671,9 @@ to add the assignment. Earlier successful changes to the profile remain saved.
 
 ### Unlinking and deactivating
 
-Use **Unlink** next to an assigned offer in the doctor editor. For deactivation, switch off
-**Published profile** or clear **Publicly active** in the respective editor and save. Save any other
-edits separately first. The editor keeps unsaved changes local and blocks a combined save.
+Use **Unlink** next to an assigned offer in the doctor editor. To deactivate a doctor, switch off **Published profile**
+and save. To deactivate an offer, clear **Offer active** and save. Save any other edits separately first.
+The editor keeps unsaved changes local and blocks a combined save.
 
 The browser sends `POST /api/dashboard/clinics/:clinicId/doctor-treatments/change` with `{ change, confirmation? }`.
 The BFF checks the origin, session-bound CSRF token, selected clinic and `clinic-treatments:edit`. It forwards
