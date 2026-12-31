@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
 const marker = "<!-- clinic-dashboard-preview -->"
-const staleBody = `${marker}\nThe previous Vercel preview is outdated and does not represent the current PR changes. No new deployment is needed for these paths.`
+const staleBody = `${marker}\nThe previous Vercel preview is outdated and does not represent the current PR changes. No new deployment is requested or needed for the current PR state.`
 const shaPattern = /^[a-f0-9]{40}$/
 
 function isPreviewComment(comment) {

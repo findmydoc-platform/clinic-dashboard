@@ -3,10 +3,10 @@ name: Deploy Preview
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 concurrency:
-  group: preview-${{ github.event.pull_request.number }}
+  group: preview-${{ github.event.pull_request.number }}-${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'deploy-preview') && github.run_id || 'pr' }}
   cancel-in-progress: true
 
 permissions:
@@ -38,26 +38,35 @@ jobs:
         uses: ./.github/actions/change-scope # zizmor: ignore[self-repository]
 
   deploy-preview:
-    name: Vercel Preview
+    name: ${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'deploy-preview') && 'Unrelated preview label' || 'Vercel Preview' }}
     needs: scope
     permissions:
       contents: read
       pull-requests: write
     if: >-
       !cancelled() &&
-      (needs.scope.result != 'success' || needs.scope.outputs.preview != 'false') &&
-      vars.VERCEL_DEPLOYMENTS_ENABLED == 'true' &&
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'deploy-preview')
+    env:
+      SHOULD_DEPLOY: >-
+        ${{ (needs.scope.result != 'success' || needs.scope.outputs.preview != 'false') &&
+        contains(github.event.pull_request.labels.*.name, 'deploy-preview') &&
+        vars.VERCEL_DEPLOYMENTS_ENABLED == 'true' &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Report Preview not requested or unavailable
+        if: env.SHOULD_DEPLOY != 'true'
+        run: echo "No PR Preview deployment is required or permitted for this event."
+      - if: env.SHOULD_DEPLOY == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Resolve preview deployment metadata
+      - if: env.SHOULD_DEPLOY == 'true'
+        name: Resolve preview deployment metadata
         id: deployment_metadata
         run: |
           set -euo pipefail
@@ -65,38 +74,45 @@ jobs:
           [[ "$deployment_commit_sha" =~ ^[0-9a-f]{40}$ ]]
           echo "commit_sha=$deployment_commit_sha" >> "$GITHUB_OUTPUT"
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - if: env.SHOULD_DEPLOY == 'true'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - if: env.SHOULD_DEPLOY == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
 
-      - name: Install dependencies
+      - if: env.SHOULD_DEPLOY == 'true'
+        name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Pull Vercel preview settings
+      - if: env.SHOULD_DEPLOY == 'true'
+        name: Pull Vercel preview settings
         run: pnpm dlx "vercel@${VERCEL_CLI_VERSION}" pull --yes --environment=preview --git-branch="${GITHUB_HEAD_REF}" --token="$VERCEL_TOKEN"
         env:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
-      - name: Validate pulled Preview deployment metadata
+      - if: env.SHOULD_DEPLOY == 'true'
+        name: Validate pulled Preview deployment metadata
         env:
           DEPLOYMENT_COMMIT_SHA: ${{ steps.deployment_metadata.outputs.commit_sha }}
           DEPLOYMENT_ENVIRONMENT: preview
         run: bash ./.github/scripts/validate-preview-deployment-metadata.sh
 
-      - name: Build Vercel preview
+      - if: env.SHOULD_DEPLOY == 'true'
+        name: Build Vercel preview
         env:
           DEPLOYMENT_COMMIT_SHA: ${{ steps.deployment_metadata.outputs.commit_sha }}
           DEPLOYMENT_ENVIRONMENT: preview
         run: bash ./.github/scripts/deploy/vercel-build.sh preview
 
-      - name: Deploy Vercel preview
+      - if: env.SHOULD_DEPLOY == 'true'
+        name: Deploy Vercel preview
         id: deploy
         run: |
           deployment_url="$(bash ./.github/scripts/deploy/vercel-deploy.sh preview)"
@@ -124,7 +140,8 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
-      - name: Publish preview link
+      - if: env.SHOULD_DEPLOY == 'true'
+        name: Publish preview link
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
@@ -135,7 +152,9 @@ jobs:
     name: Mark outdated Preview link
     needs: scope
     if: >-
-      !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.preview == 'false' &&
+      !cancelled() && needs.scope.result == 'success' &&
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'deploy-preview') &&
+      (needs.scope.outputs.preview == 'false' || !contains(github.event.pull_request.labels.*.name, 'deploy-preview')) &&
       vars.VERCEL_DEPLOYMENTS_ENABLED == 'true' &&
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&

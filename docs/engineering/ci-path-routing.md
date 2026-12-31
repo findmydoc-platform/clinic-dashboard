@@ -27,6 +27,8 @@ Test support is identified within test directories and explicit source fixture/t
 such as `src/features/clinic-dashboard/support` remain runtime input. Existing stories in that domain still use the
 targeted Storybook lane.
 
+PR Preview deployments require the `deploy-preview` label and a deploy-relevant change. Add or remove the label to request or withdraw a Preview, including after opening the PR. The `Vercel Preview` check reports success without deploying when the request or trust conditions are absent. Forks, drafts, and Dependabot PRs cannot deploy. Main Preview remains independent.
+
 Only required Main Preview deployment jobs enter the deployment concurrency group, and an active deployment is not
 canceled by later runs. Documentation-only pushes do not enter that queue. Queued deployments check out current
 `main` when they start so that a delayed older event cannot restore an earlier application revision.
