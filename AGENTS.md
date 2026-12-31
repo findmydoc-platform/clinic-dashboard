@@ -50,6 +50,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Validate small CI and deployment helper scripts through the workflows that invoke them, rather than separate unit, integration, or contract tests. Keep application and standalone release-engine tests focused on their own behavior.
 - After local validation and before handoff, use `$review-gate` for reviewer routing, the Dependabot patch exception, approval, execution, findings, severity gates and retained artifacts. Never run AI reviewers without explicit user approval. CI validates only deterministic reviewer contracts and must never start AI reviewers.
 
+## PR Preview requests
+
+- Skip PR Previews by default for documentation, tests, refactoring, dependency updates, adequately tested backend changes and UI changes that can be verified locally. Decide based on the specific testing needs.
+- Request a PR Preview for Vercel-specific runtime behavior, hosting-dependent authentication, cookies or redirects, cross-app integration that cannot be tested locally, or an explicit user request.
+- When a Preview is needed, briefly explain the test need and add the `deploy-preview` label without asking for additional confirmation. Verify the Preview against the current PR revision. Remove the label after successful acceptance to avoid further automatic deployments.
+- Respect the existing trust and path filters and required checks.
+
 ## Pull requests
 
 - Complete every section of the authoritative `.github/PULL_REQUEST_TEMPLATE.md`. Use a conventional title accepted by `.github/workflows/pr-gates.yml` with an imperative summary of at most 72 characters.
