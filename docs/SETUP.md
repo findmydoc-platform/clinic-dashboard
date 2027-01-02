@@ -42,8 +42,22 @@ Repository variables:
 
 The pull-request Preview workflow accepts only non-draft, same-repository, non-Dependabot pull requests and publishes
 only the generated temporary deployment URL. Both PR and Main Preview deploy only for deploy-relevant changes;
-documentation and test-only changes skip deployment. A manual Main Preview run forces a deployment. Production runs only through the central platform release, which invokes
-the repository's `platform-release-deploy` workflow with a frozen target SHA and shared version.
+documentation and test-only changes skip deployment. A manual Main Preview run forces a deployment.
+
+### Joint Production release
+
+The [Dashboard workflow](../.github/workflows/platform-release-deploy.yml) requires the platform release GitHub App
+as both dispatcher and rerun actor. It passes the frozen `target_sha`, shared `platform_version`, `plan_digest`
+and `stage_protocol` unchanged to the
+[pinned reusable workflow](https://github.com/findmydoc-platform/platform-release/blob/befb36ef661fbbfb84269bad90a441574af4bd24/.github/workflows/reusable-deploy-dashboard.yml).
+Both applications must pin the same release automation commit on `main` and at their frozen revisions.
+
+With `stage-v1`, the reusable workflow requires a successful CI run for the frozen Dashboard commit on `main`.
+It stages the Production deployment without moving the domain and uploads a receipt for that attempt. Protect
+generated deployment URLs and other access paths before staging. The authorized operator must verify both
+receipts and all release prerequisites before promoting the Website and Dashboard together. Follow the
+[joint release procedure](https://github.com/findmydoc-platform/platform-release/blob/befb36ef661fbbfb84269bad90a441574af4bd24/README.md#stage-both-production-deployments)
+to confirm routing or resume an interrupted release.
 
 ## Vercel
 
@@ -141,4 +155,6 @@ Before handoff:
 3. Confirm the Preview URL reaches the Dashboard login and requires a verified session for staff pages.
 4. Confirm pull requests retain generated temporary Preview URLs.
 5. Confirm the Main Preview workflow deploys only `main` and moves `clinics.preview.findmydoc.eu` to that exact Preview.
-6. Confirm the central platform release is the only production path and uses its frozen SHA and shared version.
+6. Confirm that only the central platform release can stage the frozen Dashboard commit with the shared version.
+   The Production domain must stay on the current deployment until authorized promotion. Verify both domain
+   targets and the Dashboard connection to the Website API before confirming routing.
