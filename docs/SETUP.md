@@ -42,8 +42,36 @@ Repository variables:
 
 The pull-request Preview workflow accepts only non-draft, same-repository, non-Dependabot pull requests and publishes
 only the generated temporary deployment URL. Both PR and Main Preview deploy only for deploy-relevant changes;
-documentation and test-only changes skip deployment. A manual Main Preview run forces a deployment. Production runs only through the central platform release, which invokes
-the repository's `platform-release-deploy` workflow with a frozen target SHA and shared version.
+documentation and test-only changes skip deployment. A manual Main Preview run forces a deployment.
+
+### Joint Production release
+
+The [Dashboard workflow](../.github/workflows/platform-release-deploy.yml) requires the platform release GitHub App
+as both dispatcher and rerun actor. It passes the frozen `target_sha`, shared `platform_version`, `plan_digest`
+and `stage_protocol` unchanged to the
+[pinned reusable workflow](https://github.com/findmydoc-platform/platform-release/blob/befb36ef661fbbfb84269bad90a441574af4bd24/.github/workflows/reusable-deploy-dashboard.yml).
+Both applications must pin the same release automation commit on `main` and at their frozen revisions.
+
+With `stage-v1`, the reusable workflow requires a successful CI run for the frozen Dashboard commit on `main`.
+It stages the Production deployment without moving the domain and uploads a receipt for that attempt. Protect
+generated deployment URLs and other access paths before staging. The authorized operator must verify both
+receipts and all release prerequisites before promoting the Website and Dashboard together.
+
+Before promotion, test the pair currently serving the [required Production domains](../src/lib/env.ts)
+with the intended protection in place. From the Dashboard server at `clinics.findmydoc.eu`, verify that the
+Website API at `findmydoc.eu` accepts an authorized clinic-scoped read and denies the same read without
+authorization. Record both deployment IDs and versions for each request. Confirm both outcomes at the
+Website API. A browser check, a protection page or a local Dashboard error cannot prove either outcome.
+
+Keep the current pair active until both checks pass. The
+[deployment access helper](../src/lib/website-deployment-access.ts) adds credentials only for Website Preview.
+Never reuse Preview credentials in Production.
+
+After promotion, keep protection in place. Verify both domains against the new deployment IDs in the receipts.
+Repeat both API checks through the same domains and record both new IDs and versions for each request before
+confirming routing. Follow the
+[joint release procedure](https://github.com/findmydoc-platform/platform-release/blob/befb36ef661fbbfb84269bad90a441574af4bd24/README.md#stage-both-production-deployments)
+to confirm routing or resume an interrupted release.
 
 ## Vercel
 
@@ -141,4 +169,7 @@ Before handoff:
 3. Confirm the Preview URL reaches the Dashboard login and requires a verified session for staff pages.
 4. Confirm pull requests retain generated temporary Preview URLs.
 5. Confirm the Main Preview workflow deploys only `main` and moves `clinics.preview.findmydoc.eu` to that exact Preview.
-6. Confirm the central platform release is the only production path and uses its frozen SHA and shared version.
+6. Confirm that only the central platform release can stage the frozen Dashboard commit with the shared version.
+   Keep both domains on the current deployments until the [preflight checks](#joint-production-release) pass
+   and the operator has approval to promote both applications. Verify both new domain targets and repeat the
+   API checks before confirming routing.
