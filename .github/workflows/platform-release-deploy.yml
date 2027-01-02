@@ -1,6 +1,6 @@
 name: Platform Release Deploy
 
-run-name: findmydoc stage-v1 ${{ inputs.platform_version }} · ${{ inputs.plan_digest }} · ${{ inputs.target_sha }}
+run-name: findmydoc ${{ inputs.platform_version }} · ${{ inputs.plan_digest }} · ${{ inputs.target_sha }}
 
 on:
   workflow_dispatch:
@@ -15,10 +15,6 @@ on:
         type: string
       plan_digest:
         description: Frozen platform release plan digest
-        required: true
-        type: string
-      stage_protocol:
-        description: Joint platform release staging protocol
         required: true
         type: string
 
@@ -49,12 +45,11 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: findmydoc-platform/platform-release/.github/workflows/reusable-deploy-dashboard.yml@befb36ef661fbbfb84269bad90a441574af4bd24
+    uses: findmydoc-platform/platform-release/.github/workflows/reusable-deploy-dashboard.yml@fa89c2851743fe8112b4311ef18fa39dcd2270f8
     with:
       target_sha: ${{ inputs.target_sha }}
       platform_version: ${{ inputs.platform_version }}
       plan_digest: ${{ inputs.plan_digest }}
-      stage_protocol: ${{ inputs.stage_protocol }}
     secrets:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
