@@ -55,7 +55,17 @@ Both applications must pin the same release automation commit on `main` and at t
 With `stage-v1`, the reusable workflow requires a successful CI run for the frozen Dashboard commit on `main`.
 It stages the Production deployment without moving the domain and uploads a receipt for that attempt. Protect
 generated deployment URLs and other access paths before staging. The authorized operator must verify both
-receipts and all release prerequisites before promoting the Website and Dashboard together. Follow the
+receipts and all release prerequisites before promoting the Website and Dashboard together.
+
+Before promotion, test the staged pair with the intended Production protection in place. From the staged
+Dashboard server, verify that the staged Website API accepts an authorized clinic-scoped read and rejects
+the same request without authorization. A browser check alone cannot prove server access. The
+[deployment access helper](../src/lib/website-deployment-access.ts) adds credentials only for Website Preview.
+Never reuse Preview credentials in Production. Keep the current pair active until both checks pass.
+
+After promotion, keep protection in place. Verify that `findmydoc.eu` routes to the approved Website deployment
+and `clinics.findmydoc.eu` to the approved Dashboard deployment. Repeat both API checks through these domains
+before confirming routing. Follow the
 [joint release procedure](https://github.com/findmydoc-platform/platform-release/blob/befb36ef661fbbfb84269bad90a441574af4bd24/README.md#stage-both-production-deployments)
 to confirm routing or resume an interrupted release.
 
@@ -156,5 +166,6 @@ Before handoff:
 4. Confirm pull requests retain generated temporary Preview URLs.
 5. Confirm the Main Preview workflow deploys only `main` and moves `clinics.preview.findmydoc.eu` to that exact Preview.
 6. Confirm that only the central platform release can stage the frozen Dashboard commit with the shared version.
-   The Production domain must stay on the current deployment until authorized promotion. Verify both domain
-   targets and the Dashboard connection to the Website API before confirming routing.
+   Keep both domains on the current deployments until the [preflight checks](#joint-production-release) pass
+   and the operator has approval to promote both applications. Verify both new domain targets and repeat the
+   API checks before confirming routing.
