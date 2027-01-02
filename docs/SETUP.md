@@ -57,15 +57,19 @@ It stages the Production deployment without moving the domain and uploads a rece
 generated deployment URLs and other access paths before staging. The authorized operator must verify both
 receipts and all release prerequisites before promoting the Website and Dashboard together.
 
-Before promotion, test the staged pair with the intended Production protection in place. From the staged
-Dashboard server, verify that the staged Website API accepts an authorized clinic-scoped read and rejects
-the same request without authorization. A browser check alone cannot prove server access. The
-[deployment access helper](../src/lib/website-deployment-access.ts) adds credentials only for Website Preview.
-Never reuse Preview credentials in Production. Keep the current pair active until both checks pass.
+Before promotion, test the pair currently serving the [required Production domains](../src/lib/env.ts)
+with the intended protection in place. From the Dashboard server at `clinics.findmydoc.eu`, verify that the
+Website API at `findmydoc.eu` accepts an authorized clinic-scoped read and denies the same read without
+authorization. Record both deployment IDs and versions for each request. Confirm both outcomes at the
+Website API. A browser check, a protection page or a local Dashboard error cannot prove either outcome.
 
-After promotion, keep protection in place. Verify that `findmydoc.eu` routes to the approved Website deployment
-and `clinics.findmydoc.eu` to the approved Dashboard deployment. Repeat both API checks through these domains
-before confirming routing. Follow the
+Keep the current pair active until both checks pass. The
+[deployment access helper](../src/lib/website-deployment-access.ts) adds credentials only for Website Preview.
+Never reuse Preview credentials in Production.
+
+After promotion, keep protection in place. Verify both domains against the new deployment IDs in the receipts.
+Repeat both API checks through the same domains and record both new IDs and versions for each request before
+confirming routing. Follow the
 [joint release procedure](https://github.com/findmydoc-platform/platform-release/blob/befb36ef661fbbfb84269bad90a441574af4bd24/README.md#stage-both-production-deployments)
 to confirm routing or resume an interrupted release.
 
